@@ -9,28 +9,44 @@ import java.time.LocalDate;
 public class ExpenseEntry extends Transaction {
 
     /**
-     * Creates an {@code ExpenseEntry} with an explicit or auto-generated ID.
-     *
-     * @param id       transaction ID (generated when {@code null} or blank)
-     * @param amount   strictly positive BDT amount
-     * @param date     transaction date
-     * @param note     optional description
-     * @param sourceId owning {@link Source} identifier
+     * Creates an {@code ExpenseEntry} with explicit sub-category metadata.
      */
-    public ExpenseEntry(String id, BigDecimal amount, LocalDate date, String note, String sourceId) {
-        super(id, amount, date, note, sourceId, TransactionType.EXPENSE);
+    public ExpenseEntry(
+            String id,
+            BigDecimal amount,
+            LocalDate date,
+            String note,
+            String sourceId,
+            String subCategoryId,
+            String subCategoryName) {
+        super(id, amount, date, note, sourceId, subCategoryId, subCategoryName, TransactionType.EXPENSE);
     }
 
     /**
-     * Creates a new {@code ExpenseEntry} with a generated UUID.
-     *
-     * @param amount   strictly positive BDT amount
-     * @param date     transaction date
-     * @param note     optional description
-     * @param sourceId owning {@link Source} identifier
+     * Creates an {@code ExpenseEntry} with an explicit or auto-generated ID and default sub-category.
+     */
+    public ExpenseEntry(String id, BigDecimal amount, LocalDate date, String note, String sourceId) {
+        this(id, amount, date, note, sourceId, null, null);
+    }
+
+    /**
+     * Creates a new {@code ExpenseEntry} with a generated UUID and explicit sub-category.
+     */
+    public ExpenseEntry(
+            BigDecimal amount,
+            LocalDate date,
+            String note,
+            String sourceId,
+            String subCategoryId,
+            String subCategoryName) {
+        this(null, amount, date, note, sourceId, subCategoryId, subCategoryName);
+    }
+
+    /**
+     * Creates a new {@code ExpenseEntry} with a generated UUID and default sub-category.
      */
     public ExpenseEntry(BigDecimal amount, LocalDate date, String note, String sourceId) {
-        this(null, amount, date, note, sourceId);
+        this(null, amount, date, note, sourceId, null, null);
     }
 
     @Override

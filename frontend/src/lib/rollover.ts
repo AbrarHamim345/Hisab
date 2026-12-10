@@ -9,6 +9,7 @@ import type {
   Source,
   SourceReport,
   SourceReportItem,
+  SubCategoryBreakdown,
   Transaction,
   TransactionType,
 } from '../types/hisab'
@@ -226,12 +227,26 @@ export function computeSourceReport(
     (tx) => tx.date >= overall.startDate && tx.date <= overall.endDate,
   )
 
-  const bySource = new Map<string, { amount: number; count: number }>()
+  const bySource = new Map<
+    string,
+    { amount: number; count: number; subTotals: Map<string, { amount: number; count: number }> }
+  >()
   for (const tx of periodTx) {
-    const prev = bySource.get(tx.sourceId) ?? { amount: 0, count: 0 }
+    const prev = bySource.get(tx.sourceId) ?? {
+      amount: 0,
+      count: 0,
+      subTotals: new Map<string, { amount: number; count: number }>(),
+    }
+    const subKey = tx.subCategoryId || `sub-default-${tx.sourceId}`
+    const prevSub = prev.subTotals.get(subKey) ?? { amount: 0, count: 0 }
+    prev.subTotals.set(subKey, {
+      amount: roundMoney(prevSub.amount + tx.amount),
+      count: prevSub.count + 1,
+    })
     bySource.set(tx.sourceId, {
       amount: roundMoney(prev.amount + tx.amount),
       count: prev.count + 1,
+      subTotals: prev.subTotals,
     })
   }
 
@@ -239,9 +254,30 @@ export function computeSourceReport(
     sources
       .filter((s) => s.kind === kind)
       .map((source) => {
-        const stats = bySource.get(source.id) ?? { amount: 0, count: 0 }
+        const stats = bySource.get(source.id) ?? {
+          amount: 0,
+          count: 0,
+          subTotals: new Map<string, { amount: number; count: number }>(),
+        }
         const sharePercent =
           kindTotal > 0 ? Math.round((stats.amount / kindTotal) * 1000) / 10 : 0
+
+        const subs: SubCategoryBreakdown[] = (source.subCategories ?? [])
+          .map((sub) => {
+            const subStats = stats.subTotals.get(sub.id) ?? { amount: 0, count: 0 }
+            const subShare =
+              stats.amount > 0 ? Math.round((subStats.amount / stats.amount) * 1000) / 10 : 0
+            return {
+              subCategoryId: sub.id,
+              subCategoryName: sub.name,
+              description: sub.description,
+              entryCount: subStats.count,
+              totalAmount: subStats.amount,
+              sharePercent: subShare,
+            }
+          })
+          .sort((a, b) => b.totalAmount - a.totalAmount || a.subCategoryName.localeCompare(b.subCategoryName))
+
         return {
           sourceId: source.id,
           sourceName: source.name,
@@ -250,6 +286,7 @@ export function computeSourceReport(
           totalAmount: stats.amount,
           sharePercent,
           entryCount: stats.count,
+          subCategories: subs,
         }
       })
       .sort((a, b) => b.totalAmount - a.totalAmount)
@@ -274,6 +311,7 @@ export function computeEntryReport(
   filter: ReportFilter,
   options?: {
     sourceId?: string
+    subCategoryId?: string
     type?: TransactionType | 'ALL'
     search?: string
   },
@@ -285,15 +323,31 @@ export function computeEntryReport(
     filter.halfYearMode,
   )
   const sourceNameById = new Map(sources.map((s) => [s.id, s.name]))
+  const subNameById = new Map<string, string>()
+  for (const src of sources) {
+    for (const sub of src.subCategories ?? []) {
+      subNameById.set(sub.id, sub.name)
+    }
+  }
+
   const query = options?.search?.trim().toLowerCase() ?? ''
 
   const entries = transactions
     .filter((tx) => tx.date >= window.startDate && tx.date <= window.endDate)
     .filter((tx) => (!options?.sourceId || options.sourceId === 'ALL' ? true : tx.sourceId === options.sourceId))
+    .filter((tx) =>
+      !options?.subCategoryId || options.subCategoryId === 'ALL'
+        ? true
+        : tx.subCategoryId === options.subCategoryId,
+    )
     .filter((tx) => (!options?.type || options.type === 'ALL' ? true : tx.type === options.type))
     .map((tx) => ({
       ...tx,
       sourceName: tx.sourceName ?? sourceNameById.get(tx.sourceId) ?? 'Uncategorized',
+      subCategoryName:
+        (tx.subCategoryId ? subNameById.get(tx.subCategoryId) : undefined) ??
+        tx.subCategoryName ??
+        'General',
       impactAmount: tx.type === 'INCOME' ? tx.amount : -tx.amount,
     }))
     .filter((tx) => {
@@ -301,6 +355,7 @@ export function computeEntryReport(
       return (
         tx.note.toLowerCase().includes(query) ||
         (tx.sourceName ?? '').toLowerCase().includes(query) ||
+        (tx.subCategoryName ?? '').toLowerCase().includes(query) ||
         tx.date.includes(query)
       )
     })

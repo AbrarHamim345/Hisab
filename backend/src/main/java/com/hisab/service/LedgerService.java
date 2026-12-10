@@ -4,13 +4,18 @@ import com.hisab.config.DataSeeder;
 import com.hisab.domain.ExpenseEntry;
 import com.hisab.domain.IncomeEntry;
 import com.hisab.domain.Source;
+import com.hisab.domain.SubCategory;
 import com.hisab.domain.Transaction;
 import com.hisab.domain.TransactionType;
 import com.hisab.dto.SourceDto;
 import com.hisab.dto.SourceRequest;
+import com.hisab.dto.SubCategoryDto;
+import com.hisab.dto.SubCategoryRequest;
 import com.hisab.dto.TransactionDto;
 import com.hisab.dto.TransactionRequest;
 import com.hisab.repository.LedgerRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,7 +27,7 @@ import java.util.NoSuchElementException;
 import org.springframework.stereotype.Service;
 
 /**
- * Application service managing {@link Source} and {@link Transaction} operations.
+ * Application service managing {@link Source}, {@link SubCategory}, and {@link Transaction} operations.
  */
 @Service
 public class LedgerService {
@@ -52,6 +57,7 @@ public class LedgerService {
             throw new IllegalArgumentException("Source request body is required");
         }
         Source source = new Source(request.getName(), request.getKind(), request.getDescription());
+        source.ensureDefaultSubCategory();
         Source saved = ledgerRepository.saveSource(source);
         return toSourceDto(saved);
     }
@@ -72,11 +78,60 @@ public class LedgerService {
     }
 
     public void deleteSource(String id) {
-        ledgerRepository.deleteSource(id);
+        deleteSource(id, false);
+    }
+
+    public void deleteSource(String id, boolean cascade) {
+        ledgerRepository.deleteSource(id, cascade);
+    }
+
+    public List<SubCategoryDto> listSubCategories(String sourceId) {
+        Source source = ledgerRepository.findSourceById(sourceId)
+                .orElseThrow(() -> new NoSuchElementException("Source not found: " + sourceId));
+        return toSubCategoryDtos(source);
+    }
+
+    public SubCategoryDto createSubCategory(String sourceId, SubCategoryRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("SubCategory request body is required");
+        }
+        SubCategory sub = new SubCategory(request.getName(), sourceId, request.getDescription());
+        SubCategory saved = ledgerRepository.saveSubCategory(sourceId, sub);
+        Source parent = ledgerRepository.findSourceById(sourceId)
+                .orElseThrow(() -> new NoSuchElementException("Source not found: " + sourceId));
+        return toSubCategoryDto(saved, parent.getTransactions());
+    }
+
+    public SubCategoryDto updateSubCategory(String sourceId, String subCategoryId, SubCategoryRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("SubCategory request body is required");
+        }
+        if (subCategoryId == null || subCategoryId.isBlank()) {
+            throw new IllegalArgumentException("SubCategory ID is required");
+        }
+        SubCategory sub = new SubCategory(subCategoryId, request.getName(), sourceId, request.getDescription());
+        SubCategory saved = ledgerRepository.saveSubCategory(sourceId, sub);
+        Source parent = ledgerRepository.findSourceById(sourceId)
+                .orElseThrow(() -> new NoSuchElementException("Source not found: " + sourceId));
+        return toSubCategoryDto(saved, parent.getTransactions());
+    }
+
+    public void deleteSubCategory(String sourceId, String subCategoryId) {
+        ledgerRepository.deleteSubCategory(sourceId, subCategoryId);
     }
 
     public List<TransactionDto> listTransactions(
             String sourceId,
+            TransactionType type,
+            LocalDate from,
+            LocalDate to,
+            String search) {
+        return listTransactions(sourceId, null, type, from, to, search);
+    }
+
+    public List<TransactionDto> listTransactions(
+            String sourceId,
+            String subCategoryId,
             TransactionType type,
             LocalDate from,
             LocalDate to,
@@ -87,11 +142,16 @@ public class LedgerService {
 
         List<Source> sources = ledgerRepository.findAllSources();
         Map<String, String> sourceNamesById = new HashMap<>();
+        Map<String, String> subNamesById = new HashMap<>();
         for (Source source : sources) {
             sourceNamesById.put(source.getId(), source.getName());
+            for (SubCategory sub : source.getSubCategories()) {
+                subNamesById.put(sub.getId(), sub.getName());
+            }
         }
 
         String sourceFilter = (sourceId == null || sourceId.isBlank()) ? null : sourceId.trim();
+        String subFilter = (subCategoryId == null || subCategoryId.isBlank()) ? null : subCategoryId.trim();
         String searchLower = (search == null || search.isBlank())
                 ? null
                 : search.trim().toLowerCase(Locale.ENGLISH);
@@ -105,6 +165,9 @@ public class LedgerService {
             if (sourceFilter != null && !sourceFilter.equals(tx.getSourceId())) {
                 continue;
             }
+            if (subFilter != null && !subFilter.equals(tx.getSubCategoryId())) {
+                continue;
+            }
             if (type != null && type != tx.getType()) {
                 continue;
             }
@@ -116,11 +179,12 @@ public class LedgerService {
             }
 
             String sourceName = sourceNamesById.getOrDefault(tx.getSourceId(), "Unknown Source");
-            if (searchLower != null && !matchesSearch(tx, sourceName, searchLower)) {
+            String subName = subNamesById.getOrDefault(tx.getSubCategoryId(), tx.getSubCategoryName());
+            if (searchLower != null && !matchesSearch(tx, sourceName, subName, searchLower)) {
                 continue;
             }
 
-            result.add(toTransactionDto(tx, sourceName));
+            result.add(toTransactionDto(tx, sourceName, subName));
         }
         return result;
     }
@@ -132,7 +196,7 @@ public class LedgerService {
         Transaction entry = instantiateTransaction(null, request);
         Transaction saved = ledgerRepository.saveTransaction(entry);
         String sourceName = resolveSourceName(saved.getSourceId());
-        return toTransactionDto(saved, sourceName);
+        return toTransactionDto(saved, sourceName, saved.getSubCategoryName());
     }
 
     public TransactionDto updateTransaction(String id, TransactionRequest request) {
@@ -148,7 +212,7 @@ public class LedgerService {
         Transaction updated = instantiateTransaction(id, request);
         Transaction saved = ledgerRepository.saveTransaction(updated);
         String sourceName = resolveSourceName(saved.getSourceId());
-        return toTransactionDto(saved, sourceName);
+        return toTransactionDto(saved, sourceName, saved.getSubCategoryName());
     }
 
     public void deleteTransaction(String id) {
@@ -160,12 +224,36 @@ public class LedgerService {
     }
 
     private Transaction instantiateTransaction(String id, TransactionRequest request) {
-        if (request.getType() == null) {
-            throw new IllegalArgumentException("Transaction type is required");
+        Source owner = ledgerRepository.findSourceById(request.getSourceId())
+                .orElseThrow(() -> new NoSuchElementException("Source not found: " + request.getSourceId()));
+
+        TransactionType effectiveType = (request.getType() != null)
+                ? request.getType()
+                : TransactionType.valueOf(owner.getKind().name());
+
+        final String requestedSubId = request.getSubCategoryId();
+        String resolvedSubId = requestedSubId;
+        String resolvedSubName = null;
+        if (requestedSubId != null && !requestedSubId.isBlank()) {
+            SubCategory sub = owner.findSubCategoryById(requestedSubId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "SubCategory '" + requestedSubId + "' does not belong to Source '" + owner.getName() + "'"));
+            resolvedSubId = sub.getId();
+            resolvedSubName = sub.getName();
+        } else {
+            SubCategory fallback = owner.findSubCategoryById(SubCategory.defaultIdForSource(owner.getId()))
+                    .orElse(owner.getSubCategories().isEmpty() ? null : owner.getSubCategories().get(0));
+            if (fallback != null) {
+                resolvedSubId = fallback.getId();
+                resolvedSubName = fallback.getName();
+            }
         }
-        return request.getType() == TransactionType.INCOME
-                ? new IncomeEntry(id, request.getAmount(), request.getDate(), request.getNote(), request.getSourceId())
-                : new ExpenseEntry(id, request.getAmount(), request.getDate(), request.getNote(), request.getSourceId());
+
+        return effectiveType == TransactionType.INCOME
+                ? new IncomeEntry(id, request.getAmount(), request.getDate(), request.getNote(),
+                        request.getSourceId(), resolvedSubId, resolvedSubName)
+                : new ExpenseEntry(id, request.getAmount(), request.getDate(), request.getNote(),
+                        request.getSourceId(), resolvedSubId, resolvedSubName);
     }
 
     private String resolveSourceName(String sourceId) {
@@ -174,9 +262,14 @@ public class LedgerService {
                 .orElse("Unknown Source");
     }
 
-    private static boolean matchesSearch(Transaction tx, String sourceName, String searchLower) {
+    private static boolean matchesSearch(
+            Transaction tx,
+            String sourceName,
+            String subCategoryName,
+            String searchLower) {
         return tx.getNote().toLowerCase(Locale.ENGLISH).contains(searchLower)
                 || sourceName.toLowerCase(Locale.ENGLISH).contains(searchLower)
+                || subCategoryName.toLowerCase(Locale.ENGLISH).contains(searchLower)
                 || tx.getEntryCategory().toLowerCase(Locale.ENGLISH).contains(searchLower);
     }
 
@@ -187,10 +280,39 @@ public class LedgerService {
                 source.getKind(),
                 source.getDescription(),
                 source.getEntryCount(),
-                source.getTotalAmount());
+                source.getTotalAmount(),
+                toSubCategoryDtos(source));
     }
 
-    private static TransactionDto toTransactionDto(Transaction tx, String sourceName) {
+    private static List<SubCategoryDto> toSubCategoryDtos(Source source) {
+        List<Transaction> txs = source.getTransactions();
+        List<SubCategoryDto> subDtos = new ArrayList<>();
+        for (SubCategory sub : source.getSubCategories()) {
+            subDtos.add(toSubCategoryDto(sub, txs));
+        }
+        subDtos.sort(Comparator.comparing(SubCategoryDto::getName, String.CASE_INSENSITIVE_ORDER));
+        return subDtos;
+    }
+
+    private static SubCategoryDto toSubCategoryDto(SubCategory sub, List<Transaction> sourceTransactions) {
+        int count = 0;
+        BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        for (Transaction tx : sourceTransactions) {
+            if (sub.getId().equals(tx.getSubCategoryId())) {
+                count++;
+                total = total.add(tx.getAmount());
+            }
+        }
+        return new SubCategoryDto(
+                sub.getId(),
+                sub.getName(),
+                sub.getSourceId(),
+                sub.getDescription(),
+                count,
+                total.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    private static TransactionDto toTransactionDto(Transaction tx, String sourceName, String subCategoryName) {
         return new TransactionDto(
                 tx.getId(),
                 tx.getAmount(),
@@ -198,6 +320,8 @@ public class LedgerService {
                 tx.getNote(),
                 tx.getSourceId(),
                 sourceName,
+                tx.getSubCategoryId(),
+                subCategoryName,
                 tx.getType(),
                 tx.getEntryCategory(),
                 tx.getImpactAmount());

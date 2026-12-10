@@ -1,12 +1,13 @@
 package com.hisab.repository;
 
 import com.hisab.domain.Source;
+import com.hisab.domain.SubCategory;
 import com.hisab.domain.Transaction;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Pure OOP repository abstraction over {@link Source} and {@link Transaction} aggregates.
+ * Pure OOP repository abstraction over {@link Source}, {@link SubCategory}, and {@link Transaction} aggregates.
  */
 public interface LedgerRepository {
 
@@ -17,6 +18,12 @@ public interface LedgerRepository {
     Source saveSource(Source source);
 
     void deleteSource(String id);
+
+    void deleteSource(String id, boolean cascade);
+
+    SubCategory saveSubCategory(String sourceId, SubCategory subCategory);
+
+    void deleteSubCategory(String sourceId, String subCategoryId);
 
     List<Transaction> findAllTransactions();
 

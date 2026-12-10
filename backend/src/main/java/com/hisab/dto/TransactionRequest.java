@@ -13,6 +13,7 @@ public class TransactionRequest {
     private LocalDate date;
     private String note;
     private String sourceId;
+    private String subCategoryId;
     private TransactionType type;
 
     public TransactionRequest() {
@@ -23,11 +24,13 @@ public class TransactionRequest {
             LocalDate date,
             String note,
             String sourceId,
+            String subCategoryId,
             TransactionType type) {
         this.amount = amount;
         this.date = date;
         this.note = note;
         this.sourceId = sourceId;
+        this.subCategoryId = subCategoryId;
         this.type = type;
     }
 
@@ -61,6 +64,14 @@ public class TransactionRequest {
 
     public void setSourceId(String sourceId) {
         this.sourceId = sourceId;
+    }
+
+    public String getSubCategoryId() {
+        return subCategoryId;
+    }
+
+    public void setSubCategoryId(String subCategoryId) {
+        this.subCategoryId = subCategoryId;
     }
 
     public TransactionType getType() {

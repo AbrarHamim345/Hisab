@@ -76,6 +76,7 @@ export function DashboardView({
 }: DashboardViewProps) {
   const [quickType, setQuickType] = useState<TransactionType>('EXPENSE')
   const [quickSourceId, setQuickSourceId] = useState('')
+  const [quickSubCategoryId, setQuickSubCategoryId] = useState('')
   const [quickAmount, setQuickAmount] = useState('')
   const [quickDate, setQuickDate] = useState(
     `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-20`,
@@ -89,11 +90,24 @@ export function DashboardView({
     [sources, quickType],
   )
 
+  const quickSubCategories = useMemo(
+    () => quickSources.find((s) => s.id === quickSourceId)?.subCategories ?? [],
+    [quickSources, quickSourceId],
+  )
+
   useEffect(() => {
     if (!quickSources.some((s) => s.id === quickSourceId)) {
-      setQuickSourceId(quickSources[0]?.id ?? '')
+      const next = quickSources[0]
+      setQuickSourceId(next?.id ?? '')
+      setQuickSubCategoryId(next?.subCategories?.[0]?.id ?? '')
     }
   }, [quickSources, quickSourceId])
+
+  useEffect(() => {
+    if (!quickSubCategories.some((sub) => sub.id === quickSubCategoryId)) {
+      setQuickSubCategoryId(quickSubCategories[0]?.id ?? '')
+    }
+  }, [quickSubCategories, quickSubCategoryId])
 
   useEffect(() => {
     const ym = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`
@@ -175,6 +189,7 @@ export function DashboardView({
     setQuickError(null)
     const ok = await onQuickAdd({
       sourceId: quickSourceId,
+      subCategoryId: quickSubCategoryId || undefined,
       type: quickType,
       amount: amountNum,
       date: quickDate,
@@ -398,29 +413,57 @@ export function DashboardView({
           </div>
 
           <form onSubmit={handleQuickSubmit} className="space-y-3">
-            <div>
-              <label
-                htmlFor="quick-source"
-                className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#475569]"
-              >
-                Source
-              </label>
-              <select
-                id="quick-source"
-                value={quickSourceId}
-                onChange={(e) => setQuickSourceId(e.target.value)}
-                className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
-              >
-                {quickSources.length === 0 ? (
-                  <option value="">No sources available</option>
-                ) : (
-                  quickSources.map((src) => (
-                    <option key={src.id} value={src.id}>
-                      {src.name}
-                    </option>
-                  ))
-                )}
-              </select>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="quick-source"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#475569]"
+                >
+                  Source
+                </label>
+                <select
+                  id="quick-source"
+                  value={quickSourceId}
+                  onChange={(e) => setQuickSourceId(e.target.value)}
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
+                >
+                  {quickSources.length === 0 ? (
+                    <option value="">No sources available</option>
+                  ) : (
+                    quickSources.map((src) => (
+                      <option key={src.id} value={src.id}>
+                        {src.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="quick-subcategory"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#475569]"
+                >
+                  Sub Category
+                </label>
+                <select
+                  id="quick-subcategory"
+                  value={quickSubCategoryId}
+                  onChange={(e) => setQuickSubCategoryId(e.target.value)}
+                  disabled={quickSubCategories.length === 0}
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] disabled:bg-[#F8FAFC]"
+                >
+                  {quickSubCategories.length === 0 ? (
+                    <option value="">General</option>
+                  ) : (
+                    quickSubCategories.map((sub) => (
+                      <option key={sub.id} value={sub.id}>
+                        {sub.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -818,7 +861,7 @@ export function DashboardView({
               <thead>
                 <tr className="border-b border-[#E2E8F0] text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                   <th className="py-2.5 pr-4">Date</th>
-                  <th className="py-2.5 pr-4">Source</th>
+                  <th className="py-2.5 pr-4">Source &amp; Sub-category</th>
                   <th className="py-2.5 pr-4">Note</th>
                   <th className="py-2.5 pr-4 text-right">Amount</th>
                   <th className="py-2.5 text-right">Actions</th>
@@ -831,16 +874,21 @@ export function DashboardView({
                       {formatDisplayDate(entry.date)}
                     </td>
                     <td className="py-3 pr-4">
-                      <span
-                        className={cn(
-                          'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                          entry.type === 'INCOME'
-                            ? 'bg-[#ECFDF5] text-[#065F46]'
-                            : 'bg-[#FFF1F2] text-[#BE123C]',
-                        )}
-                      >
-                        {entry.sourceName}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={cn(
+                            'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                            entry.type === 'INCOME'
+                              ? 'bg-[#ECFDF5] text-[#065F46]'
+                              : 'bg-[#FFF1F2] text-[#BE123C]',
+                          )}
+                        >
+                          {entry.sourceName}
+                        </span>
+                        <span className="inline-flex items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#475569]">
+                          {entry.subCategoryName ?? 'General'}
+                        </span>
+                      </div>
                     </td>
                     <td className="py-3 pr-4 text-sm text-[#0F172A]">{entry.note}</td>
                     <td

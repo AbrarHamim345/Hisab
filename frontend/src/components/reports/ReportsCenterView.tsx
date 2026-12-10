@@ -71,7 +71,20 @@ export function ReportsCenterView({
   // Entry-wise filters
   const [entrySearch, setEntrySearch] = useState('')
   const [entrySourceId, setEntrySourceId] = useState('ALL')
+  const [entrySubCategoryId, setEntrySubCategoryId] = useState('ALL')
   const [entryType, setEntryType] = useState<TransactionType | 'ALL'>('ALL')
+
+  const availableSubCategories = useMemo(() => {
+    if (entrySourceId !== 'ALL') {
+      return sources.find((s) => s.id === entrySourceId)?.subCategories ?? []
+    }
+    return sources.flatMap((s) =>
+      (s.subCategories ?? []).map((sub) => ({
+        ...sub,
+        name: `${s.name} · ${sub.name}`,
+      })),
+    )
+  }, [sources, entrySourceId])
 
   const filter: ReportFilter = useMemo(
     () => ({
@@ -87,10 +100,11 @@ export function ReportsCenterView({
   const entryOptions = useMemo(
     () => ({
       sourceId: entrySourceId,
+      subCategoryId: entrySubCategoryId,
       type: entryType,
       search: entrySearch,
     }),
-    [entrySourceId, entryType, entrySearch],
+    [entrySourceId, entrySubCategoryId, entryType, entrySearch],
   )
 
   const { overallReport, sourceReport, entryReport, isFetchingReport } = useHisabReports(
@@ -582,6 +596,23 @@ export function ReportsCenterView({
                         style={{ width: `${Math.min(100, item.sharePercent)}%` }}
                       />
                     </div>
+                    {item.subCategories && item.subCategories.length > 0 && (
+                      <div className="mt-2 grid grid-cols-1 gap-1.5 pl-3 sm:grid-cols-2">
+                        {item.subCategories.map((sub) => (
+                          <div
+                            key={sub.subCategoryId}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0]/80 bg-[#F8FAFC] px-2.5 py-1.5 text-xs"
+                          >
+                            <span className="truncate font-medium text-[#334155]">
+                              {sub.subCategoryName}
+                            </span>
+                            <span className="font-numeric shrink-0 font-semibold text-[#059669]">
+                              {formatBdt(sub.totalAmount)} ({sub.sharePercent}%)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -630,6 +661,23 @@ export function ReportsCenterView({
                         style={{ width: `${Math.min(100, item.sharePercent)}%` }}
                       />
                     </div>
+                    {item.subCategories && item.subCategories.length > 0 && (
+                      <div className="mt-2 grid grid-cols-1 gap-1.5 pl-3 sm:grid-cols-2">
+                        {item.subCategories.map((sub) => (
+                          <div
+                            key={sub.subCategoryId}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0]/80 bg-[#F8FAFC] px-2.5 py-1.5 text-xs"
+                          >
+                            <span className="truncate font-medium text-[#334155]">
+                              {sub.subCategoryName}
+                            </span>
+                            <span className="font-numeric shrink-0 font-semibold text-[#E11D48]">
+                              {formatBdt(sub.totalAmount)} ({sub.sharePercent}%)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -642,7 +690,7 @@ export function ReportsCenterView({
       {activeSubTab === 'entries' && (
         <GlassCard className="space-y-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label
                   htmlFor="entry-search-input"
@@ -677,13 +725,38 @@ export function ReportsCenterView({
                 <select
                   id="entry-source-filter"
                   value={entrySourceId}
-                  onChange={(e) => setEntrySourceId(e.target.value)}
+                  onChange={(e) => {
+                    setEntrySourceId(e.target.value)
+                    setEntrySubCategoryId('ALL')
+                  }}
                   className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
                 >
                   <option value="ALL">All Sources</option>
                   {sources.map((src) => (
                     <option key={src.id} value={src.id}>
                       {src.name} ({src.kind})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="entry-subcategory-filter"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#475569]"
+                >
+                  Sub Category
+                </label>
+                <select
+                  id="entry-subcategory-filter"
+                  value={entrySubCategoryId}
+                  onChange={(e) => setEntrySubCategoryId(e.target.value)}
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
+                >
+                  <option value="ALL">All Sub-categories</option>
+                  {availableSubCategories.map((sub) => (
+                    <option key={sub.id} value={sub.id}>
+                      {sub.name}
                     </option>
                   ))}
                 </select>
@@ -764,6 +837,7 @@ export function ReportsCenterView({
                     <th className="py-2.5 pr-4">Date</th>
                     <th className="py-2.5 pr-4">Type</th>
                     <th className="py-2.5 pr-4">Source</th>
+                    <th className="py-2.5 pr-4">Sub Category</th>
                     <th className="py-2.5 pr-4">Note</th>
                     <th className="py-2.5 text-right">Signed Impact</th>
                   </tr>
@@ -788,6 +862,11 @@ export function ReportsCenterView({
                       </td>
                       <td className="py-3 pr-4 font-medium text-[#0F172A]">
                         {entry.sourceName ?? entry.sourceId}
+                      </td>
+                      <td className="py-3 pr-4">
+                        <span className="inline-flex rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-xs font-medium text-[#334155]">
+                          {entry.subCategoryName ?? 'General'}
+                        </span>
                       </td>
                       <td className="py-3 pr-4 text-[#475569]">{entry.note}</td>
                       <td

@@ -3,6 +3,7 @@ import { buildEntriesCsv, sanitizeCsvCell } from './csv'
 import { formatBdt, formatSignedBdt } from './currency'
 import { computeEntryReport, computeOverallReport, computeSourceReport } from './rollover'
 import { SEED_SOURCES, SEED_TRANSACTIONS } from './seed'
+import { normalizeLedgerSnapshot } from './storage'
 
 describe('Hisab rollover & reporting engine', () => {
   it('calculates Jul-Dec 2026 surplus and deficit carry-forward accurately', () => {
@@ -109,5 +110,57 @@ describe('Hisab rollover & reporting engine', () => {
     expect(formatBdt(14500)).toBe('৳14,500')
     expect(formatSignedBdt(6500)).toBe('+৳6,500')
     expect(formatSignedBdt(-6500)).toBe('-৳6,500')
+  })
+
+  it('aggregates sub-categories in reports, filters entries by subCategoryId, and migrates legacy snapshots', () => {
+    const sourceRep = computeSourceReport(SEED_SOURCES, SEED_TRANSACTIONS, {
+      periodType: 'MONTHLY',
+      year: 2026,
+      month: 12,
+      halfYearMode: 'CALENDAR_HALF',
+      includeRollover: true,
+    })
+
+    const freelance = sourceRep.incomeSources.find((s) => s.sourceId === 'src-freelance')
+    expect(freelance?.subCategories?.length).toBeGreaterThanOrEqual(2)
+    const gigs = freelance?.subCategories?.find((sub) => sub.subCategoryId === 'sub-free-gigs')
+    expect(gigs?.totalAmount).toBe(28000)
+
+    const filtered = computeEntryReport(
+      SEED_SOURCES,
+      SEED_TRANSACTIONS,
+      {
+        periodType: 'MONTHLY',
+        year: 2026,
+        month: 12,
+        halfYearMode: 'CALENDAR_HALF',
+        includeRollover: true,
+      },
+      { sourceId: 'src-freelance', subCategoryId: 'sub-free-tuition' },
+    )
+    expect(filtered.totalCount).toBe(1)
+    expect(filtered.entries[0]?.subCategoryName).toBe('Home Tuition')
+
+    const csv = buildEntriesCsv(filtered.entries)
+    expect(csv).toContain('"Sub Category"')
+    expect(csv).toContain('"Home Tuition"')
+
+    const migrated = normalizeLedgerSnapshot({
+      sources: [
+        { id: 'legacy-src', name: 'Legacy Cash', kind: 'INCOME', description: 'Old entry source' },
+      ],
+      transactions: [
+        {
+          id: 'legacy-tx',
+          sourceId: 'legacy-src',
+          type: 'INCOME',
+          amount: 1200,
+          date: '2026-12-01',
+          note: 'Legacy item',
+        },
+      ],
+    })
+    expect(migrated.sources[0]?.subCategories?.[0]?.name).toBe('General')
+    expect(migrated.transactions[0]?.subCategoryName).toBe('General')
   })
 })

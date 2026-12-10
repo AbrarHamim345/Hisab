@@ -2,9 +2,10 @@ package com.hisab.dto;
 
 import com.hisab.domain.SourceKind;
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
- * Read representation of a {@code Source} with aggregated entry count and total amount.
+ * Read representation of a {@code Source} with aggregated sub-categories, entry count, and total amount.
  */
 public class SourceDto {
 
@@ -14,6 +15,7 @@ public class SourceDto {
     private String description;
     private int entryCount;
     private BigDecimal totalAmount;
+    private List<SubCategoryDto> subCategories;
 
     public SourceDto() {
     }
@@ -24,13 +26,15 @@ public class SourceDto {
             SourceKind kind,
             String description,
             int entryCount,
-            BigDecimal totalAmount) {
+            BigDecimal totalAmount,
+            List<SubCategoryDto> subCategories) {
         this.id = id;
         this.name = name;
         this.kind = kind;
         this.description = description;
         this.entryCount = entryCount;
         this.totalAmount = totalAmount;
+        this.subCategories = subCategories;
     }
 
     public String getId() {
@@ -79,5 +83,13 @@ public class SourceDto {
 
     public void setTotalAmount(BigDecimal totalAmount) {
         this.totalAmount = totalAmount;
+    }
+
+    public List<SubCategoryDto> getSubCategories() {
+        return subCategories;
+    }
+
+    public void setSubCategories(List<SubCategoryDto> subCategories) {
+        this.subCategories = subCategories;
     }
 }

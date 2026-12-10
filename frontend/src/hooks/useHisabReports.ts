@@ -27,6 +27,7 @@ export function useHisabReports(
   filter: ReportFilter,
   entryOptions: {
     sourceId: string
+    subCategoryId: string
     type: TransactionType | 'ALL'
     search: string
   },
@@ -88,6 +89,7 @@ export function useHisabReports(
     connectionMode,
     filter,
     entryOptions.sourceId,
+    entryOptions.subCategoryId,
     entryOptions.type,
     entryOptions.search,
     transactions,

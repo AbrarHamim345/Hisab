@@ -6,42 +6,61 @@ export const SEED_SOURCES: Source[] = [
     name: 'Monthly Salary',
     kind: 'INCOME',
     description: 'Primary engineering stipend & monthly salary',
+    subCategories: [
+      { id: 'sub-salary-base', name: 'Base Salary', sourceId: 'src-salary', description: 'Monthly payroll deposit' },
+      { id: 'sub-salary-bonus', name: 'Increment & Bonus', sourceId: 'src-salary', description: 'Appraisal & bonus payouts' },
+    ],
   },
   {
     id: 'src-freelance',
-    name: 'Freelance Web Dev',
+    name: 'Freelance & Tuition',
     kind: 'INCOME',
-    description: 'Client React & Java API consulting milestones',
-  },
-  {
-    id: 'src-tuition',
-    name: 'Tuition & Mentoring',
-    kind: 'INCOME',
-    description: 'Private HSC math/ICT tutoring & university lab mentoring',
+    description: 'Client React/Java API consulting, embedded gigs, and tutoring',
+    subCategories: [
+      { id: 'sub-free-gigs', name: 'Web/Embedded Gigs', sourceId: 'src-freelance', description: 'Client web, API, and embedded contracts' },
+      { id: 'sub-free-tuition', name: 'Home Tuition', sourceId: 'src-freelance', description: 'Private HSC & university mentoring' },
+    ],
   },
   {
     id: 'src-rent',
     name: 'House Rent & Utilities',
     kind: 'EXPENSE',
     description: 'Dhaka apartment rent, DESCO electricity, WASA & broadband',
+    subCategories: [
+      { id: 'sub-rent-flat', name: 'Apartment Rent', sourceId: 'src-rent', description: 'Monthly flat lease' },
+      { id: 'sub-rent-util', name: 'Utilities & Fiber', sourceId: 'src-rent', description: 'Electricity, water, gas, and broadband' },
+    ],
   },
   {
     id: 'src-groceries',
-    name: 'Groceries & Dining',
+    name: 'Food & Bazar',
     kind: 'EXPENSE',
-    description: 'Weekly bazar, household essentials, and dining',
+    description: 'Weekly bazar, snacks, tea, mess lunch, and dining',
+    subCategories: [
+      { id: 'sub-food-groceries', name: 'Groceries', sourceId: 'src-groceries', description: 'Monthly rice, oil & pantry bazar' },
+      { id: 'sub-food-snacks', name: 'Snacks & Tea', sourceId: 'src-groceries', description: 'Coffee, tea, and evening snacks' },
+      { id: 'sub-food-mess', name: 'Mess/Lunch', sourceId: 'src-groceries', description: 'Campus mess, lunch & family dining' },
+    ],
   },
   {
     id: 'src-semester',
     name: 'Semester & Books',
     kind: 'EXPENSE',
     description: 'University tuition, textbooks, lab equipment & thesis printing',
+    subCategories: [
+      { id: 'sub-sem-fees', name: 'Tuition & Exam Fees', sourceId: 'src-semester', description: 'Semester registration & thesis submission' },
+      { id: 'sub-sem-hardware', name: 'Books & Lab Gear', sourceId: 'src-semester', description: 'Textbooks, SSDs, and workshop kits' },
+    ],
   },
   {
     id: 'src-transport',
     name: 'Transport',
     kind: 'EXPENSE',
     description: 'Dhaka Metro Rail MRT pass, CNG & ride-share',
+    subCategories: [
+      { id: 'sub-tr-metro', name: 'Metro & Commute', sourceId: 'src-transport', description: 'MRT pass & daily commute' },
+      { id: 'sub-tr-intercity', name: 'Intercity & Ride-share', sourceId: 'src-transport', description: 'CNG fares & bus travel' },
+    ],
   },
 ]
 
@@ -50,6 +69,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-07-01',
     sourceId: 'src-salary',
+    subCategoryId: 'sub-salary-base',
+    subCategoryName: 'Base Salary',
     type: 'INCOME',
     amount: 42000,
     date: '2026-07-02',
@@ -58,6 +79,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-07-02',
     sourceId: 'src-rent',
+    subCategoryId: 'sub-rent-flat',
+    subCategoryName: 'Apartment Rent',
     type: 'EXPENSE',
     amount: 18500,
     date: '2026-07-05',
@@ -66,6 +89,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-07-03',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-groceries',
+    subCategoryName: 'Groceries',
     type: 'EXPENSE',
     amount: 6400,
     date: '2026-07-10',
@@ -73,7 +98,9 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   },
   {
     id: 'tx-2026-07-04',
-    sourceId: 'src-tuition',
+    sourceId: 'src-freelance',
+    subCategoryId: 'sub-free-tuition',
+    subCategoryName: 'Home Tuition',
     type: 'INCOME',
     amount: 8000,
     date: '2026-07-14',
@@ -82,6 +109,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-07-05',
     sourceId: 'src-transport',
+    subCategoryId: 'sub-tr-metro',
+    subCategoryName: 'Metro & Commute',
     type: 'EXPENSE',
     amount: 3300,
     date: '2026-07-18',
@@ -90,6 +119,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-07-06',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-groceries',
+    subCategoryName: 'Groceries',
     type: 'EXPENSE',
     amount: 4800,
     date: '2026-07-22',
@@ -100,6 +131,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-08-01',
     sourceId: 'src-salary',
+    subCategoryId: 'sub-salary-base',
+    subCategoryName: 'Base Salary',
     type: 'INCOME',
     amount: 42000,
     date: '2026-08-02',
@@ -108,6 +141,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-08-02',
     sourceId: 'src-rent',
+    subCategoryId: 'sub-rent-util',
+    subCategoryName: 'Utilities & Fiber',
     type: 'EXPENSE',
     amount: 18500,
     date: '2026-08-05',
@@ -116,6 +151,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-08-03',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-groceries',
+    subCategoryName: 'Groceries',
     type: 'EXPENSE',
     amount: 6200,
     date: '2026-08-12',
@@ -124,6 +161,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-08-04',
     sourceId: 'src-semester',
+    subCategoryId: 'sub-sem-fees',
+    subCategoryName: 'Tuition & Exam Fees',
     type: 'EXPENSE',
     amount: 36500,
     date: '2026-08-15',
@@ -132,6 +171,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-08-05',
     sourceId: 'src-freelance',
+    subCategoryId: 'sub-free-gigs',
+    subCategoryName: 'Web/Embedded Gigs',
     type: 'INCOME',
     amount: 15000,
     date: '2026-08-19',
@@ -140,6 +181,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-08-06',
     sourceId: 'src-transport',
+    subCategoryId: 'sub-tr-intercity',
+    subCategoryName: 'Intercity & Ride-share',
     type: 'EXPENSE',
     amount: 3200,
     date: '2026-08-20',
@@ -148,6 +191,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-08-07',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-snacks',
+    subCategoryName: 'Snacks & Tea',
     type: 'EXPENSE',
     amount: 4600,
     date: '2026-08-25',
@@ -158,6 +203,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-09-01',
     sourceId: 'src-salary',
+    subCategoryId: 'sub-salary-base',
+    subCategoryName: 'Base Salary',
     type: 'INCOME',
     amount: 42000,
     date: '2026-09-02',
@@ -166,6 +213,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-09-02',
     sourceId: 'src-rent',
+    subCategoryId: 'sub-rent-util',
+    subCategoryName: 'Utilities & Fiber',
     type: 'EXPENSE',
     amount: 19000,
     date: '2026-09-05',
@@ -174,6 +223,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-09-03',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-mess',
+    subCategoryName: 'Mess/Lunch',
     type: 'EXPENSE',
     amount: 7800,
     date: '2026-09-11',
@@ -181,7 +232,9 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   },
   {
     id: 'tx-2026-09-04',
-    sourceId: 'src-tuition',
+    sourceId: 'src-freelance',
+    subCategoryId: 'sub-free-tuition',
+    subCategoryName: 'Home Tuition',
     type: 'INCOME',
     amount: 6500,
     date: '2026-09-16',
@@ -190,6 +243,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-09-05',
     sourceId: 'src-semester',
+    subCategoryId: 'sub-sem-hardware',
+    subCategoryName: 'Books & Lab Gear',
     type: 'EXPENSE',
     amount: 22000,
     date: '2026-09-18',
@@ -198,6 +253,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-09-06',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-snacks',
+    subCategoryName: 'Snacks & Tea',
     type: 'EXPENSE',
     amount: 6700,
     date: '2026-09-24',
@@ -206,6 +263,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-09-07',
     sourceId: 'src-transport',
+    subCategoryId: 'sub-tr-intercity',
+    subCategoryName: 'Intercity & Ride-share',
     type: 'EXPENSE',
     amount: 4500,
     date: '2026-09-27',
@@ -216,6 +275,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-10-01',
     sourceId: 'src-salary',
+    subCategoryId: 'sub-salary-base',
+    subCategoryName: 'Base Salary',
     type: 'INCOME',
     amount: 42000,
     date: '2026-10-02',
@@ -224,6 +285,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-10-02',
     sourceId: 'src-rent',
+    subCategoryId: 'sub-rent-flat',
+    subCategoryName: 'Apartment Rent',
     type: 'EXPENSE',
     amount: 18500,
     date: '2026-10-05',
@@ -232,6 +295,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-10-03',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-groceries',
+    subCategoryName: 'Groceries',
     type: 'EXPENSE',
     amount: 6900,
     date: '2026-10-14',
@@ -240,6 +305,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-10-04',
     sourceId: 'src-transport',
+    subCategoryId: 'sub-tr-metro',
+    subCategoryName: 'Metro & Commute',
     type: 'EXPENSE',
     amount: 3500,
     date: '2026-10-19',
@@ -248,6 +315,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-10-05',
     sourceId: 'src-freelance',
+    subCategoryId: 'sub-free-gigs',
+    subCategoryName: 'Web/Embedded Gigs',
     type: 'INCOME',
     amount: 22000,
     date: '2026-10-21',
@@ -256,6 +325,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-10-06',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-snacks',
+    subCategoryName: 'Snacks & Tea',
     type: 'EXPENSE',
     amount: 5600,
     date: '2026-10-26',
@@ -266,6 +337,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-11-01',
     sourceId: 'src-salary',
+    subCategoryId: 'sub-salary-bonus',
+    subCategoryName: 'Increment & Bonus',
     type: 'INCOME',
     amount: 44000,
     date: '2026-11-02',
@@ -274,6 +347,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-11-02',
     sourceId: 'src-rent',
+    subCategoryId: 'sub-rent-util',
+    subCategoryName: 'Utilities & Fiber',
     type: 'EXPENSE',
     amount: 18500,
     date: '2026-11-05',
@@ -282,6 +357,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-11-03',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-mess',
+    subCategoryName: 'Mess/Lunch',
     type: 'EXPENSE',
     amount: 7200,
     date: '2026-11-12',
@@ -289,7 +366,9 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   },
   {
     id: 'tx-2026-11-04',
-    sourceId: 'src-tuition',
+    sourceId: 'src-freelance',
+    subCategoryId: 'sub-free-tuition',
+    subCategoryName: 'Home Tuition',
     type: 'INCOME',
     amount: 8500,
     date: '2026-11-15',
@@ -298,6 +377,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-11-05',
     sourceId: 'src-semester',
+    subCategoryId: 'sub-sem-fees',
+    subCategoryName: 'Tuition & Exam Fees',
     type: 'EXPENSE',
     amount: 31800,
     date: '2026-11-18',
@@ -306,6 +387,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-11-06',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-groceries',
+    subCategoryName: 'Groceries',
     type: 'EXPENSE',
     amount: 6000,
     date: '2026-11-24',
@@ -314,6 +397,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-11-07',
     sourceId: 'src-transport',
+    subCategoryId: 'sub-tr-metro',
+    subCategoryName: 'Metro & Commute',
     type: 'EXPENSE',
     amount: 4000,
     date: '2026-11-27',
@@ -324,6 +409,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-12-01',
     sourceId: 'src-salary',
+    subCategoryId: 'sub-salary-base',
+    subCategoryName: 'Base Salary',
     type: 'INCOME',
     amount: 44000,
     date: '2026-12-02',
@@ -332,6 +419,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-12-02',
     sourceId: 'src-rent',
+    subCategoryId: 'sub-rent-flat',
+    subCategoryName: 'Apartment Rent',
     type: 'EXPENSE',
     amount: 18500,
     date: '2026-12-05',
@@ -340,6 +429,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-12-03',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-groceries',
+    subCategoryName: 'Groceries',
     type: 'EXPENSE',
     amount: 8400,
     date: '2026-12-09',
@@ -348,6 +439,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-12-04',
     sourceId: 'src-freelance',
+    subCategoryId: 'sub-free-gigs',
+    subCategoryName: 'Web/Embedded Gigs',
     type: 'INCOME',
     amount: 28000,
     date: '2026-12-12',
@@ -356,6 +449,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-12-05',
     sourceId: 'src-semester',
+    subCategoryId: 'sub-sem-hardware',
+    subCategoryName: 'Books & Lab Gear',
     type: 'EXPENSE',
     amount: 6500,
     date: '2026-12-14',
@@ -363,7 +458,9 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   },
   {
     id: 'tx-2026-12-06',
-    sourceId: 'src-tuition',
+    sourceId: 'src-freelance',
+    subCategoryId: 'sub-free-tuition',
+    subCategoryName: 'Home Tuition',
     type: 'INCOME',
     amount: 9000,
     date: '2026-12-16',
@@ -372,6 +469,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-12-07',
     sourceId: 'src-transport',
+    subCategoryId: 'sub-tr-metro',
+    subCategoryName: 'Metro & Commute',
     type: 'EXPENSE',
     amount: 4100,
     date: '2026-12-18',
@@ -380,6 +479,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: 'tx-2026-12-08',
     sourceId: 'src-groceries',
+    subCategoryId: 'sub-food-mess',
+    subCategoryName: 'Mess/Lunch',
     type: 'EXPENSE',
     amount: 7000,
     date: '2026-12-19',

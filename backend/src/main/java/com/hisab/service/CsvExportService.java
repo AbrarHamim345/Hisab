@@ -19,17 +19,6 @@ public class CsvExportService {
         this.reportService = reportService;
     }
 
-    /**
-     * Exports filtered transactions as UTF-8 CSV.
-     *
-     * @param period       reporting period
-     * @param anchor       anchor month ({@code YYYY-MM})
-     * @param halfYearMode half-year mode
-     * @param sourceId     optional source ID filter
-     * @param type         optional transaction type filter
-     * @param search       optional substring search
-     * @return CSV text content
-     */
     public String exportEntriesCsv(
             ReportPeriod period,
             String anchor,
@@ -37,17 +26,32 @@ public class CsvExportService {
             String sourceId,
             TransactionType type,
             String search) {
+        return exportEntriesCsv(period, anchor, halfYearMode, sourceId, null, type, search);
+    }
+
+    /**
+     * Exports filtered transactions as UTF-8 CSV including source and sub-category columns.
+     */
+    public String exportEntriesCsv(
+            ReportPeriod period,
+            String anchor,
+            HalfYearMode halfYearMode,
+            String sourceId,
+            String subCategoryId,
+            TransactionType type,
+            String search) {
         EntryReportDto report = reportService.getEntryReport(
-                period, anchor, halfYearMode, sourceId, type, search);
+                period, anchor, halfYearMode, sourceId, subCategoryId, type, search);
 
         StringBuilder sb = new StringBuilder();
-        sb.append("Date,Type,Category,Source,Note,Amount (BDT),Impact (BDT),Transaction ID\r\n");
+        sb.append("Date,Type,Category,Source,Sub Category,Note,Amount (BDT),Impact (BDT),Transaction ID\r\n");
 
         for (TransactionDto entry : report.getEntries()) {
             sb.append(escapeCsvText(entry.getDate().toString())).append(',');
             sb.append(escapeCsvText(entry.getType().name())).append(',');
             sb.append(escapeCsvText(entry.getEntryCategory())).append(',');
             sb.append(escapeCsvText(entry.getSourceName())).append(',');
+            sb.append(escapeCsvText(entry.getSubCategoryName())).append(',');
             sb.append(escapeCsvText(entry.getNote())).append(',');
             sb.append(entry.getAmount().toPlainString()).append(',');
             sb.append(entry.getImpactAmount().toPlainString()).append(',');
@@ -59,9 +63,6 @@ public class CsvExportService {
     /**
      * Protects text cells against CSV/Excel formula injection ({@code =}, {@code +},
      * {@code -}, {@code @}, {@code \t}, {@code \r}) and applies RFC 4180 quoting.
-     *
-     * @param rawCell raw cell string
-     * @return safely escaped CSV cell
      */
     public String escapeCsvText(String rawCell) {
         String value = (rawCell == null) ? "" : rawCell;

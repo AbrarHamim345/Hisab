@@ -35,11 +35,12 @@ public class TransactionController {
     @GetMapping
     public List<TransactionDto> listTransactions(
             @RequestParam(required = false) String sourceId,
+            @RequestParam(required = false) String subCategoryId,
             @RequestParam(required = false) TransactionType type,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String search) {
-        return ledgerService.listTransactions(sourceId, type, from, to, search);
+        return ledgerService.listTransactions(sourceId, subCategoryId, type, from, to, search);
     }
 
     @PostMapping

@@ -4,9 +4,10 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.hisab.domain.Reportable;
 import com.hisab.domain.SourceKind;
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
- * Per-source aggregated share within a reporting window.
+ * Per-source aggregated share within a reporting window, including nested sub-category breakdowns.
  */
 public class SourceBreakdownDto implements Reportable {
 
@@ -17,6 +18,7 @@ public class SourceBreakdownDto implements Reportable {
     private int entryCount;
     private BigDecimal totalAmount;
     private BigDecimal sharePercent;
+    private List<SubCategoryBreakdownDto> subCategories;
 
     public SourceBreakdownDto() {
     }
@@ -28,7 +30,8 @@ public class SourceBreakdownDto implements Reportable {
             String description,
             int entryCount,
             BigDecimal totalAmount,
-            BigDecimal sharePercent) {
+            BigDecimal sharePercent,
+            List<SubCategoryBreakdownDto> subCategories) {
         this.sourceId = sourceId;
         this.sourceName = sourceName;
         this.kind = kind;
@@ -36,6 +39,7 @@ public class SourceBreakdownDto implements Reportable {
         this.entryCount = entryCount;
         this.totalAmount = totalAmount;
         this.sharePercent = sharePercent;
+        this.subCategories = subCategories;
     }
 
     @JsonIgnore
@@ -114,5 +118,13 @@ public class SourceBreakdownDto implements Reportable {
 
     public void setSharePercent(BigDecimal sharePercent) {
         this.sharePercent = sharePercent;
+    }
+
+    public List<SubCategoryBreakdownDto> getSubCategories() {
+        return subCategories;
+    }
+
+    public void setSubCategories(List<SubCategoryBreakdownDto> subCategories) {
+        this.subCategories = subCategories;
     }
 }

@@ -9,28 +9,44 @@ import java.time.LocalDate;
 public class IncomeEntry extends Transaction {
 
     /**
-     * Creates an {@code IncomeEntry} with an explicit or auto-generated ID.
-     *
-     * @param id       transaction ID (generated when {@code null} or blank)
-     * @param amount   strictly positive BDT amount
-     * @param date     transaction date
-     * @param note     optional description
-     * @param sourceId owning {@link Source} identifier
+     * Creates an {@code IncomeEntry} with explicit sub-category metadata.
      */
-    public IncomeEntry(String id, BigDecimal amount, LocalDate date, String note, String sourceId) {
-        super(id, amount, date, note, sourceId, TransactionType.INCOME);
+    public IncomeEntry(
+            String id,
+            BigDecimal amount,
+            LocalDate date,
+            String note,
+            String sourceId,
+            String subCategoryId,
+            String subCategoryName) {
+        super(id, amount, date, note, sourceId, subCategoryId, subCategoryName, TransactionType.INCOME);
     }
 
     /**
-     * Creates a new {@code IncomeEntry} with a generated UUID.
-     *
-     * @param amount   strictly positive BDT amount
-     * @param date     transaction date
-     * @param note     optional description
-     * @param sourceId owning {@link Source} identifier
+     * Creates an {@code IncomeEntry} with an explicit or auto-generated ID and default sub-category.
+     */
+    public IncomeEntry(String id, BigDecimal amount, LocalDate date, String note, String sourceId) {
+        this(id, amount, date, note, sourceId, null, null);
+    }
+
+    /**
+     * Creates a new {@code IncomeEntry} with a generated UUID and explicit sub-category.
+     */
+    public IncomeEntry(
+            BigDecimal amount,
+            LocalDate date,
+            String note,
+            String sourceId,
+            String subCategoryId,
+            String subCategoryName) {
+        this(null, amount, date, note, sourceId, subCategoryId, subCategoryName);
+    }
+
+    /**
+     * Creates a new {@code IncomeEntry} with a generated UUID and default sub-category.
      */
     public IncomeEntry(BigDecimal amount, LocalDate date, String note, String sourceId) {
-        this(null, amount, date, note, sourceId);
+        this(null, amount, date, note, sourceId, null, null);
     }
 
     @Override

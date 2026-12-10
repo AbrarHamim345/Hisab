@@ -61,6 +61,8 @@ class DomainOopTest {
         assertEquals(new BigDecimal("67000.00"), salary.getReportTotal());
         assertEquals("Salary (INCOME)", salary.getReportLabel());
         assertTrue(salary.getReportSummary().contains("2 entries"));
+        assertFalse(salary.getSubCategories().isEmpty());
+        assertEquals(SubCategory.DEFAULT_NAME, salary.getSubCategories().get(0).getName());
 
         List<Transaction> snapshot = salary.getTransactions();
         assertThrows(UnsupportedOperationException.class, () -> snapshot.add(jul));
@@ -108,5 +110,49 @@ class DomainOopTest {
         IncomeEntry duplicateId = new IncomeEntry("tx-i", new BigDecimal("200"), LocalDate.of(2026, 7, 2), "Dup", "src-inc");
         assertThrows(IllegalArgumentException.class, () -> incomeSource.addTransaction(duplicateId));
         assertThrows(IllegalArgumentException.class, () -> incomeSource.setKind(SourceKind.EXPENSE));
+    }
+
+    @Test
+    void subCategoryCompositionValidationAndReassignmentWork() {
+        Source freelance = new Source("src-fre", "Freelance", SourceKind.INCOME, "Side projects");
+        SubCategory web = new SubCategory("sub-web", "Web Gigs", "src-fre", "React and Spring APIs");
+        SubCategory tuition = new SubCategory("sub-tut", "Home Tuition", "src-fre", "HSC tutoring");
+        freelance.addSubCategory(web);
+        freelance.addSubCategory(tuition);
+
+        assertThrows(UnsupportedOperationException.class, () -> freelance.getSubCategories().add(web));
+        assertThrows(IllegalArgumentException.class,
+                () -> freelance.addSubCategory(new SubCategory("sub-other", "Other", "wrong-src", "")));
+        assertThrows(IllegalStateException.class,
+                () -> freelance.addSubCategory(new SubCategory("sub-dup", "web gigs", "src-fre", "")));
+
+        IncomeEntry tx = new IncomeEntry(
+                "tx-web-1",
+                new BigDecimal("15000"),
+                LocalDate.of(2026, 12, 1),
+                "Portal gig",
+                "src-fre",
+                "sub-web",
+                "Web Gigs");
+        freelance.addTransaction(tx);
+
+        IncomeEntry badSub = new IncomeEntry(
+                "tx-bad-sub",
+                new BigDecimal("500"),
+                LocalDate.of(2026, 12, 2),
+                "Bad",
+                "src-fre",
+                "non-existent-sub",
+                "Ghost");
+        assertThrows(IllegalArgumentException.class, () -> freelance.addTransaction(badSub));
+
+        freelance.updateSubCategory("sub-web", "Web/Embedded Gigs", "Updated");
+        assertEquals("Web/Embedded Gigs", freelance.getTransactions().get(0).getSubCategoryName());
+        assertThrows(IllegalStateException.class, () -> freelance.removeSubCategory("sub-web"));
+
+        SubCategory general = freelance.ensureDefaultSubCategory();
+        freelance.reassignTransactionsSubCategory("sub-web", general);
+        assertEquals(general.getId(), freelance.getTransactions().get(0).getSubCategoryId());
+        assertTrue(freelance.removeSubCategory("sub-web"));
     }
 }

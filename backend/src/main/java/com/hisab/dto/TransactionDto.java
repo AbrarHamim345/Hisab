@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * Read representation of a {@code Transaction} enriched with source name and polymorphic impact.
+ * Read representation of a {@code Transaction} enriched with source, sub-category, and polymorphic impact.
  */
 public class TransactionDto {
 
@@ -15,6 +15,8 @@ public class TransactionDto {
     private String note;
     private String sourceId;
     private String sourceName;
+    private String subCategoryId;
+    private String subCategoryName;
     private TransactionType type;
     private String entryCategory;
     private BigDecimal impactAmount;
@@ -29,6 +31,8 @@ public class TransactionDto {
             String note,
             String sourceId,
             String sourceName,
+            String subCategoryId,
+            String subCategoryName,
             TransactionType type,
             String entryCategory,
             BigDecimal impactAmount) {
@@ -38,6 +42,8 @@ public class TransactionDto {
         this.note = note;
         this.sourceId = sourceId;
         this.sourceName = sourceName;
+        this.subCategoryId = subCategoryId;
+        this.subCategoryName = subCategoryName;
         this.type = type;
         this.entryCategory = entryCategory;
         this.impactAmount = impactAmount;
@@ -89,6 +95,22 @@ public class TransactionDto {
 
     public void setSourceName(String sourceName) {
         this.sourceName = sourceName;
+    }
+
+    public String getSubCategoryId() {
+        return subCategoryId;
+    }
+
+    public void setSubCategoryId(String subCategoryId) {
+        this.subCategoryId = subCategoryId;
+    }
+
+    public String getSubCategoryName() {
+        return subCategoryName;
+    }
+
+    public void setSubCategoryName(String subCategoryName) {
+        this.subCategoryName = subCategoryName;
     }
 
     public TransactionType getType() {

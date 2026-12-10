@@ -136,6 +136,9 @@ export function App() {
                 onCreateSource={ledger.addSource}
                 onUpdateSource={ledger.editSource}
                 onDeleteSource={ledger.removeSource}
+                onCreateSubCategory={ledger.addSubCategory}
+                onUpdateSubCategory={ledger.editSubCategory}
+                onDeleteSubCategory={ledger.removeSubCategory}
                 onAddTransaction={ledger.addTransaction}
                 onEditTransaction={handleOpenEditModal}
                 onDeleteTransaction={ledger.removeTransaction}
@@ -171,6 +174,8 @@ export function App() {
         defaultDate={defaultDate}
         isMutating={ledger.isMutating}
         onClose={() => setEntryModalOpen(false)}
+        onCreateSource={ledger.addSource}
+        onCreateSubCategory={ledger.addSubCategory}
         onSubmit={handleModalSubmit}
       />
     </div>

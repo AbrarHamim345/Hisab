@@ -10,13 +10,22 @@ export function sanitizeCsvCell(value: string | number): string {
 }
 
 export function buildEntriesCsv(entries: Transaction[]): string {
-  const header = ['Date', 'Type', 'Source', 'Amount (BDT)', 'Signed Impact (BDT)', 'Note']
+  const header = [
+    'Date',
+    'Type',
+    'Source',
+    'Sub Category',
+    'Amount (BDT)',
+    'Signed Impact (BDT)',
+    'Note',
+  ]
   const rows = entries.map((entry) => {
     const signed = entry.type === 'INCOME' ? entry.amount : -entry.amount
     return [
       sanitizeCsvCell(entry.date),
       sanitizeCsvCell(entry.type),
       sanitizeCsvCell(entry.sourceName ?? entry.sourceId),
+      sanitizeCsvCell(entry.subCategoryName ?? 'General'),
       sanitizeCsvCell(entry.amount.toFixed(2)),
       sanitizeCsvCell(signed.toFixed(2)),
       sanitizeCsvCell(entry.note),

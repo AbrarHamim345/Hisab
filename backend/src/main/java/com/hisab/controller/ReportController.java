@@ -61,9 +61,10 @@ public class ReportController {
             @RequestParam(required = false) String anchor,
             @RequestParam(defaultValue = "CALENDAR_HALF") HalfYearMode halfYearMode,
             @RequestParam(required = false) String sourceId,
+            @RequestParam(required = false) String subCategoryId,
             @RequestParam(required = false) TransactionType type,
             @RequestParam(required = false) String search) {
-        return reportService.getEntryReport(period, anchor, halfYearMode, sourceId, type, search);
+        return reportService.getEntryReport(period, anchor, halfYearMode, sourceId, subCategoryId, type, search);
     }
 
     @GetMapping(value = "/entries/csv", produces = "text/csv")
@@ -72,10 +73,11 @@ public class ReportController {
             @RequestParam(required = false) String anchor,
             @RequestParam(defaultValue = "CALENDAR_HALF") HalfYearMode halfYearMode,
             @RequestParam(required = false) String sourceId,
+            @RequestParam(required = false) String subCategoryId,
             @RequestParam(required = false) TransactionType type,
             @RequestParam(required = false) String search) {
         String csvContent = csvExportService.exportEntriesCsv(
-                period, anchor, halfYearMode, sourceId, type, search);
+                period, anchor, halfYearMode, sourceId, subCategoryId, type, search);
 
         String resolvedAnchor = reportService.parseAnchor(anchor).toString();
         String filename = buildSafeCsvFilename(period, resolvedAnchor);

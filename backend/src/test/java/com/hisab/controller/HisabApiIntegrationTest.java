@@ -214,12 +214,82 @@ class HisabApiIntegrationTest {
                 .andExpect(header().string("Content-Type", containsString("text/csv")))
                 .andExpect(header().string("Content-Disposition",
                         containsString("hisab-entries-monthly-2026-12.csv")))
-                .andExpect(content().string(containsString("Date,Type,Category,Source,Note,Amount (BDT),Impact (BDT),Transaction ID")))
+                .andExpect(content().string(containsString("Date,Type,Category,Source,Sub Category,Note,Amount (BDT),Impact (BDT),Transaction ID")))
                 .andExpect(content().string(containsString("tx-202612-01")));
 
         mockMvc.perform(get("/api/reports/summary")
                         .param("anchor", "invalid-month"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status", is(400)));
+    }
+
+    @Test
+    void subCategoriesCrudAndReportFilteringWorkEndToEnd() throws Exception {
+        MvcResult createSub = mockMvc.perform(post("/api/sources/src-exp-groceries/subcategories")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Coffee & Bakery",
+                                  "description": "Cafe and pastries"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name", is("Coffee & Bakery")))
+                .andReturn();
+
+        String subId = objectMapper.readTree(createSub.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(put("/api/sources/src-exp-groceries/subcategories/" + subId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Bakery & Tea",
+                                  "description": "Updated"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name", is("Bakery & Tea")));
+
+        MvcResult createEntry = mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format("""
+                                {
+                                  "amount": 450.00,
+                                  "date": "2026-12-21",
+                                  "note": "Evening tea",
+                                  "sourceId": "src-exp-groceries",
+                                  "subCategoryId": "%s",
+                                  "type": "EXPENSE"
+                                }
+                                """, subId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.subCategoryId", is(subId)))
+                .andExpect(jsonPath("$.subCategoryName", is("Bakery & Tea")))
+                .andReturn();
+
+        String txId = objectMapper.readTree(createEntry.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(get("/api/reports/entries")
+                        .param("period", "MONTHLY")
+                        .param("anchor", "2026-12")
+                        .param("sourceId", "src-exp-groceries")
+                        .param("subCategoryId", subId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCount", is(1)))
+                .andExpect(jsonPath("$.entries[0].id", is(txId)));
+
+        mockMvc.perform(get("/api/reports/sources")
+                        .param("period", "MONTHLY")
+                        .param("anchor", "2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expenseSources[0].subCategories").isArray());
+
+        // Deleting a sub-category with entries cleanly reassigns entries to General
+        mockMvc.perform(delete("/api/sources/src-exp-groceries/subcategories/" + subId))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/transactions").param("sourceId", "src-exp-groceries").param("search", "Evening tea"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].subCategoryName", is("General")));
     }
 }

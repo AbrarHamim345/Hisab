@@ -5,6 +5,7 @@ import com.hisab.domain.HalfYearMode;
 import com.hisab.domain.ReportPeriod;
 import com.hisab.domain.Source;
 import com.hisab.domain.SourceKind;
+import com.hisab.domain.SubCategory;
 import com.hisab.domain.Transaction;
 import com.hisab.domain.TransactionType;
 import com.hisab.dto.EntryReportDto;
@@ -12,6 +13,7 @@ import com.hisab.dto.MonthBucketDto;
 import com.hisab.dto.OverallReportDto;
 import com.hisab.dto.SourceBreakdownDto;
 import com.hisab.dto.SourceReportDto;
+import com.hisab.dto.SubCategoryBreakdownDto;
 import com.hisab.dto.TransactionDto;
 import com.hisab.repository.LedgerRepository;
 import java.math.BigDecimal;
@@ -144,14 +146,36 @@ public class ReportService {
         for (Source source : sources) {
             int count = 0;
             BigDecimal sourceTotal = ZERO;
+            Map<String, Integer> subCounts = new HashMap<>();
+            Map<String, BigDecimal> subTotals = new HashMap<>();
+
             for (Transaction tx : source.getTransactions()) {
                 LocalDate date = tx.getDate();
                 if (!date.isBefore(startDate) && !date.isAfter(endDate)) {
                     count++;
                     sourceTotal = sourceTotal.add(tx.getAmount());
+                    String subId = tx.getSubCategoryId();
+                    subCounts.merge(subId, 1, Integer::sum);
+                    subTotals.merge(subId, tx.getAmount(), BigDecimal::add);
                 }
             }
             sourceTotal = sourceTotal.setScale(2, RoundingMode.HALF_UP);
+
+            List<SubCategoryBreakdownDto> subBreakdowns = new ArrayList<>();
+            for (SubCategory sub : source.getSubCategories()) {
+                int subCount = subCounts.getOrDefault(sub.getId(), 0);
+                BigDecimal subTotal = subTotals.getOrDefault(sub.getId(), ZERO).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal subShare = computeSharePercent(subTotal, sourceTotal);
+                subBreakdowns.add(new SubCategoryBreakdownDto(
+                        sub.getId(),
+                        sub.getName(),
+                        sub.getDescription(),
+                        subCount,
+                        subTotal,
+                        subShare));
+            }
+            subBreakdowns.sort(Comparator.comparing(SubCategoryBreakdownDto::getTotalAmount).reversed()
+                    .thenComparing(SubCategoryBreakdownDto::getSubCategoryName, String.CASE_INSENSITIVE_ORDER));
 
             BigDecimal denominator = (source.getKind() == SourceKind.INCOME)
                     ? overall.getTotalIncome()
@@ -165,7 +189,8 @@ public class ReportService {
                     source.getDescription(),
                     count,
                     sourceTotal,
-                    sharePercent);
+                    sharePercent,
+                    subBreakdowns);
 
             if (source.getKind() == SourceKind.INCOME) {
                 incomeSources.add(breakdown);
@@ -201,13 +226,24 @@ public class ReportService {
             String sourceId,
             TransactionType type,
             String search) {
+        return getEntryReport(period, anchor, halfYearMode, sourceId, null, type, search);
+    }
+
+    public EntryReportDto getEntryReport(
+            ReportPeriod period,
+            String anchor,
+            HalfYearMode halfYearMode,
+            String sourceId,
+            String subCategoryId,
+            TransactionType type,
+            String search) {
         ReportPeriod effectivePeriod = (period == null) ? ReportPeriod.MONTHLY : period;
         HalfYearMode effectiveHalfMode = (halfYearMode == null) ? HalfYearMode.CALENDAR_HALF : halfYearMode;
         YearMonth anchorMonth = parseAnchor(anchor);
         WindowSpec window = resolveWindow(effectivePeriod, effectiveHalfMode, anchorMonth);
 
         List<TransactionDto> entries = ledgerService.listTransactions(
-                sourceId, type, window.startDate, window.endDate, search);
+                sourceId, subCategoryId, type, window.startDate, window.endDate, search);
 
         BigDecimal totalIncome = ZERO;
         BigDecimal totalExpense = ZERO;

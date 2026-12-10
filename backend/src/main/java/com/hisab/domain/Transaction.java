@@ -20,17 +20,43 @@ public abstract class Transaction implements Reportable {
     private LocalDate date;
     private String note;
     private String sourceId;
+    private String subCategoryId;
+    private String subCategoryName;
     private TransactionType type;
 
     /**
-     * Constructs a validated transaction instance.
+     * Constructs a validated transaction instance with explicit sub-category metadata.
      *
-     * @param id       unique identifier; generated if {@code null} or blank
-     * @param amount   strictly positive BDT amount
-     * @param date     transaction calendar date (required)
-     * @param note     optional descriptive note
-     * @param sourceId owning {@link Source} identifier (required)
-     * @param type     transaction direction (required)
+     * @param id              unique identifier; generated if {@code null} or blank
+     * @param amount          strictly positive BDT amount
+     * @param date            transaction calendar date (required)
+     * @param note            optional descriptive note
+     * @param sourceId        owning {@link Source} identifier (required)
+     * @param subCategoryId   owning {@link SubCategory} identifier; defaults when blank
+     * @param subCategoryName sub-category display name; defaults to {@code "General"} when blank
+     * @param type            transaction direction (required)
+     */
+    protected Transaction(
+            String id,
+            BigDecimal amount,
+            LocalDate date,
+            String note,
+            String sourceId,
+            String subCategoryId,
+            String subCategoryName,
+            TransactionType type) {
+        this.id = (id == null || id.isBlank()) ? UUID.randomUUID().toString() : id.trim();
+        setAmount(amount);
+        setDate(date);
+        setNote(note);
+        setSourceId(sourceId);
+        setSubCategoryId(subCategoryId);
+        setSubCategoryName(subCategoryName);
+        setTypeInternal(type);
+    }
+
+    /**
+     * Backward-compatible constructor assigning the default {@code "General"} sub-category.
      */
     protected Transaction(
             String id,
@@ -39,12 +65,7 @@ public abstract class Transaction implements Reportable {
             String note,
             String sourceId,
             TransactionType type) {
-        this.id = (id == null || id.isBlank()) ? UUID.randomUUID().toString() : id.trim();
-        setAmount(amount);
-        setDate(date);
-        setNote(note);
-        setSourceId(sourceId);
-        setTypeInternal(type);
+        this(id, amount, date, note, sourceId, null, null, type);
     }
 
     /**
@@ -75,9 +96,10 @@ public abstract class Transaction implements Reportable {
     @Override
     public String getReportSummary() {
         String noteDisplay = note.isEmpty() ? "-" : note;
-        return String.format("%s | %s | %s | ৳%s",
+        return String.format("%s | %s | %s | %s | ৳%s",
                 date,
                 getEntryCategory(),
+                subCategoryName,
                 noteDisplay,
                 getImpactAmount().toPlainString());
     }
@@ -132,6 +154,28 @@ public abstract class Transaction implements Reportable {
             throw new IllegalArgumentException("Source ID is required");
         }
         this.sourceId = sourceId.trim();
+    }
+
+    public String getSubCategoryId() {
+        return subCategoryId;
+    }
+
+    public void setSubCategoryId(String subCategoryId) {
+        if (subCategoryId == null || subCategoryId.isBlank()) {
+            this.subCategoryId = SubCategory.defaultIdForSource(this.sourceId);
+        } else {
+            this.subCategoryId = subCategoryId.trim();
+        }
+    }
+
+    public String getSubCategoryName() {
+        return subCategoryName;
+    }
+
+    public void setSubCategoryName(String subCategoryName) {
+        this.subCategoryName = (subCategoryName == null || subCategoryName.isBlank())
+                ? SubCategory.DEFAULT_NAME
+                : subCategoryName.trim();
     }
 
     public TransactionType getType() {

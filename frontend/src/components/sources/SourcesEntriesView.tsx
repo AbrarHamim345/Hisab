@@ -1,18 +1,23 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   CaretDown,
   CaretRight,
+  Check,
   FolderPlus,
   PencilSimple,
   Plus,
+  Tag,
   Trash,
   Wallet,
+  X,
 } from '@phosphor-icons/react'
 import { formatBdt, formatDisplayDate, formatSignedBdt } from '../../lib/currency'
 import type {
   Source,
   SourceInput,
   SourceKind,
+  SubCategory,
+  SubCategoryInput,
   Transaction,
   TransactionInput,
 } from '../../types/hisab'
@@ -23,9 +28,16 @@ interface SourcesEntriesViewProps {
   transactions: Transaction[]
   defaultDate: string
   isMutating: boolean
-  onCreateSource: (input: SourceInput) => Promise<boolean>
+  onCreateSource: (input: SourceInput) => Promise<Source | null>
   onUpdateSource: (id: string, input: SourceInput) => Promise<boolean>
   onDeleteSource: (id: string) => Promise<boolean>
+  onCreateSubCategory: (sourceId: string, input: SubCategoryInput) => Promise<SubCategory | null>
+  onUpdateSubCategory: (
+    sourceId: string,
+    subCategoryId: string,
+    input: SubCategoryInput,
+  ) => Promise<boolean>
+  onDeleteSubCategory: (sourceId: string, subCategoryId: string) => Promise<boolean>
   onAddTransaction: (input: TransactionInput) => Promise<boolean>
   onEditTransaction: (tx: Transaction) => void
   onDeleteTransaction: (id: string) => Promise<boolean>
@@ -39,6 +51,9 @@ export function SourcesEntriesView({
   onCreateSource,
   onUpdateSource,
   onDeleteSource,
+  onCreateSubCategory,
+  onUpdateSubCategory,
+  onDeleteSubCategory,
   onAddTransaction,
   onEditTransaction,
   onDeleteTransaction,
@@ -54,11 +69,31 @@ export function SourcesEntriesView({
   const [sourceDesc, setSourceDesc] = useState('')
   const [sourceError, setSourceError] = useState<string | null>(null)
 
+  // Sub-category inline management per expanded source
+  const [newSubName, setNewSubName] = useState('')
+  const [newSubDesc, setNewSubDesc] = useState('')
+  const [subError, setSubError] = useState<string | null>(null)
+  const [editingSubId, setEditingSubId] = useState<string | null>(null)
+  const [editingSubName, setEditingSubName] = useState('')
+  const [editingSubDesc, setEditingSubDesc] = useState('')
+
   // Inline entry add form per expanded source
+  const [entrySubCategoryId, setEntrySubCategoryId] = useState('')
   const [entryDate, setEntryDate] = useState(defaultDate)
   const [entryAmount, setEntryAmount] = useState('')
   const [entryNote, setEntryNote] = useState('')
   const [entryError, setEntryError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const active = sources.find((s) => s.id === expandedSourceId)
+    if (!active) return
+    const subs = active.subCategories ?? []
+    if (!subs.some((sub) => sub.id === entrySubCategoryId)) {
+      setEntrySubCategoryId(subs[0]?.id ?? '')
+    }
+    setSubError(null)
+    setEditingSubId(null)
+  }, [expandedSourceId, sources, entrySubCategoryId])
 
   const aggregated = useMemo(() => {
     const incomeTotal = transactions
@@ -76,11 +111,22 @@ export function SourcesEntriesView({
       const kindTotal = source.kind === 'INCOME' ? incomeTotal : expenseTotal
       const sharePercent = kindTotal > 0 ? Math.round((total / kindTotal) * 1000) / 10 : 0
 
+      const subStats = (source.subCategories ?? []).map((sub) => {
+        const subItems = items.filter((t) => t.subCategoryId === sub.id)
+        const subTotal = subItems.reduce((sum, t) => sum + t.amount, 0)
+        return {
+          subCategory: sub,
+          entryCount: subItems.length,
+          total: subTotal,
+        }
+      })
+
       return {
         source,
         entries: items,
         total,
         sharePercent,
+        subStats,
       }
     })
   }, [sources, transactions])
@@ -123,10 +169,49 @@ export function SourcesEntriesView({
       kind: sourceKind,
       description: sourceDesc.trim(),
     }
-    const ok = editingSource
-      ? await onUpdateSource(editingSource.id, payload)
-      : await onCreateSource(payload)
-    if (ok) setSourceModalOpen(false)
+    if (editingSource) {
+      const ok = await onUpdateSource(editingSource.id, payload)
+      if (ok) setSourceModalOpen(false)
+    } else {
+      const created = await onCreateSource(payload)
+      if (created) {
+        setSourceModalOpen(false)
+        setExpandedSourceId(created.id)
+      }
+    }
+  }
+
+  const handleAddSubCategory = async (e: FormEvent, source: Source) => {
+    e.preventDefault()
+    if (!newSubName.trim()) {
+      setSubError('Enter a sub-category name.')
+      return
+    }
+    setSubError(null)
+    const created = await onCreateSubCategory(source.id, {
+      name: newSubName.trim(),
+      description: newSubDesc.trim(),
+    })
+    if (created) {
+      setNewSubName('')
+      setNewSubDesc('')
+      setEntrySubCategoryId(created.id)
+    }
+  }
+
+  const handleSaveSubCategoryRename = async (sourceId: string, subId: string) => {
+    if (!editingSubName.trim()) {
+      setSubError('Sub-category name cannot be empty.')
+      return
+    }
+    setSubError(null)
+    const ok = await onUpdateSubCategory(sourceId, subId, {
+      name: editingSubName.trim(),
+      description: editingSubDesc.trim(),
+    })
+    if (ok) {
+      setEditingSubId(null)
+    }
   }
 
   const handleInlineAddEntry = async (e: FormEvent, source: Source) => {
@@ -143,6 +228,7 @@ export function SourcesEntriesView({
     setEntryError(null)
     const ok = await onAddTransaction({
       sourceId: source.id,
+      subCategoryId: entrySubCategoryId || source.subCategories?.[0]?.id,
       type: source.kind,
       amount: amountNum,
       date: entryDate,
@@ -160,10 +246,10 @@ export function SourcesEntriesView({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">
-            Sources & Entries
+            Sources, Sub-categories & Entries
           </h1>
           <p className="mt-0.5 text-sm text-[#475569]">
-            Organize income and expense sources, inspect aggregated entries, and post new BDT items.
+            Organize income &amp; expense sources, manage nested sub-categories, and post BDT entries.
           </p>
         </div>
 
@@ -213,7 +299,7 @@ export function SourcesEntriesView({
           </div>
           <h2 className="text-base font-semibold text-[#0F172A]">No sources found</h2>
           <p className="mt-1 text-sm text-[#64748B]">
-            Create an income or expense source to start aggregating entries.
+            Create an income or expense source to start aggregating sub-categories and entries.
           </p>
           <button
             type="button"
@@ -226,12 +312,13 @@ export function SourcesEntriesView({
         </GlassCard>
       ) : (
         <div className="space-y-4">
-          {visibleSources.map(({ source, entries, total, sharePercent }) => {
+          {visibleSources.map(({ source, entries, total, sharePercent, subStats }) => {
             const isExpanded = expandedSourceId === source.id
             const isIncome = source.kind === 'INCOME'
+            const subs = source.subCategories ?? []
 
             return (
-              <GlassCard key={source.id} className="p-0 overflow-hidden">
+              <GlassCard key={source.id} className="overflow-hidden p-0">
                 {/* Source Summary Header */}
                 <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                   <button
@@ -257,7 +344,8 @@ export function SourcesEntriesView({
                           {source.kind}
                         </span>
                         <span className="font-numeric text-xs font-medium text-[#64748B]">
-                          {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+                          {subs.length} {subs.length === 1 ? 'sub-category' : 'sub-categories'} · {entries.length}{' '}
+                          {entries.length === 1 ? 'entry' : 'entries'}
                         </span>
                       </div>
                       {source.description && (
@@ -312,9 +400,194 @@ export function SourcesEntriesView({
                   </div>
                 </div>
 
-                {/* Expanded Source Entries + Inline Add Form */}
+                {/* Expanded Sub-categories + Inline Add Entry + Entries Table */}
                 {isExpanded && (
-                  <div className="border-t border-[#E2E8F0]/90 bg-[#F8FAFC]/75 p-5 space-y-5">
+                  <div className="space-y-5 border-t border-[#E2E8F0]/90 bg-[#F8FAFC]/75 p-5">
+                    {/* Sub-categories Panel */}
+                    <div className="space-y-3 rounded-2xl border border-[#E2E8F0] bg-white/90 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Tag size={15} weight="duotone" className="text-[#059669]" aria-hidden="true" />
+                          <span className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
+                            Sub-categories under {source.name}
+                          </span>
+                        </div>
+                        <span className="font-numeric text-xs text-[#64748B]">
+                          {subStats.length} active
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+                        {subStats.map(({ subCategory, entryCount, total: subTotal }) => {
+                          const isEditingThis = editingSubId === subCategory.id
+                          return (
+                            <div
+                              key={subCategory.id}
+                              className="flex flex-col justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]/90 p-3"
+                            >
+                              {isEditingThis ? (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={editingSubName}
+                                    onChange={(e) => setEditingSubName(e.target.value)}
+                                    aria-label="Edit sub-category name"
+                                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A]"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={editingSubDesc}
+                                    onChange={(e) => setEditingSubDesc(e.target.value)}
+                                    placeholder="Description"
+                                    aria-label="Edit sub-category description"
+                                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs text-[#475569]"
+                                  />
+                                  <div className="flex justify-end gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingSubId(null)}
+                                      className="rounded-lg p-1 text-[#64748B] hover:bg-white"
+                                      aria-label="Cancel rename"
+                                    >
+                                      <X size={14} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isMutating}
+                                      onClick={() =>
+                                        void handleSaveSubCategoryRename(source.id, subCategory.id)
+                                      }
+                                      className="rounded-lg bg-[#059669] p-1 text-white hover:bg-[#047857] disabled:opacity-50"
+                                      aria-label="Save sub-category name"
+                                    >
+                                      <Check size={14} weight="bold" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="truncate text-sm font-semibold text-[#0F172A]">
+                                        {subCategory.name}
+                                      </p>
+                                      {subCategory.description && (
+                                        <p className="mt-0.5 truncate text-xs text-[#64748B]">
+                                          {subCategory.description}
+                                        </p>
+                                      )}
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingSubId(subCategory.id)
+                                          setEditingSubName(subCategory.name)
+                                          setEditingSubDesc(subCategory.description)
+                                        }}
+                                        aria-label={`Rename sub-category ${subCategory.name}`}
+                                        className="rounded-lg p-1 text-[#64748B] hover:bg-white hover:text-[#0F172A]"
+                                      >
+                                        <PencilSimple size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isMutating}
+                                        onClick={() => {
+                                          if (
+                                            entryCount === 0 ||
+                                            window.confirm(
+                                              `Delete "${subCategory.name}"? Its ${entryCount} entries will move to "General".`,
+                                            )
+                                          ) {
+                                            void onDeleteSubCategory(source.id, subCategory.id)
+                                          }
+                                        }}
+                                        aria-label={`Delete sub-category ${subCategory.name}`}
+                                        className="rounded-lg p-1 text-[#64748B] hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:opacity-40"
+                                      >
+                                        <Trash size={13} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center justify-between border-t border-[#E2E8F0]/70 pt-1.5 text-xs">
+                                    <span className="font-numeric text-[#64748B]">
+                                      {entryCount} {entryCount === 1 ? 'entry' : 'entries'}
+                                    </span>
+                                    <span
+                                      className={cn(
+                                        'font-numeric font-semibold',
+                                        isIncome ? 'text-[#059669]' : 'text-[#E11D48]',
+                                      )}
+                                    >
+                                      {formatBdt(subTotal)}
+                                    </span>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      {/* Add New Sub-category Form */}
+                      <form
+                        onSubmit={(e) => void handleAddSubCategory(e, source)}
+                        className="grid grid-cols-1 gap-2.5 border-t border-[#E2E8F0]/80 pt-3 sm:grid-cols-12 sm:items-end"
+                      >
+                        <div className="sm:col-span-4">
+                          <label
+                            htmlFor={`add-sub-name-${source.id}`}
+                            className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#475569]"
+                          >
+                            New Sub-category Name
+                          </label>
+                          <input
+                            id={`add-sub-name-${source.id}`}
+                            type="text"
+                            maxLength={80}
+                            value={newSubName}
+                            onChange={(e) => setNewSubName(e.target.value)}
+                            placeholder="e.g. Snacks & Tea"
+                            className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8]"
+                          />
+                        </div>
+                        <div className="sm:col-span-5">
+                          <label
+                            htmlFor={`add-sub-desc-${source.id}`}
+                            className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#475569]"
+                          >
+                            Description (Optional)
+                          </label>
+                          <input
+                            id={`add-sub-desc-${source.id}`}
+                            type="text"
+                            maxLength={140}
+                            value={newSubDesc}
+                            onChange={(e) => setNewSubDesc(e.target.value)}
+                            placeholder="Optional sub-category notes"
+                            className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8]"
+                          />
+                        </div>
+                        <div className="sm:col-span-3">
+                          <button
+                            type="submit"
+                            disabled={isMutating}
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2 text-xs font-semibold text-[#065F46] transition-colors hover:bg-[#D1FAE5] disabled:opacity-50"
+                          >
+                            <Plus size={14} weight="bold" aria-hidden="true" />
+                            <span>Add Sub-category</span>
+                          </button>
+                        </div>
+                      </form>
+                      {subError && (
+                        <p role="alert" className="text-xs font-medium text-[#BE123C]">
+                          {subError}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Inline Add Entry Form */}
                     <form
                       onSubmit={(e) => void handleInlineAddEntry(e, source)}
                       className="rounded-2xl border border-[#E2E8F0] bg-white/90 p-4"
@@ -327,6 +600,31 @@ export function SourcesEntriesView({
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
                         <div className="sm:col-span-3">
                           <label
+                            htmlFor={`inline-sub-${source.id}`}
+                            className="mb-1 block text-xs font-semibold text-[#475569]"
+                          >
+                            Sub Category
+                          </label>
+                          <select
+                            id={`inline-sub-${source.id}`}
+                            value={entrySubCategoryId}
+                            onChange={(e) => setEntrySubCategoryId(e.target.value)}
+                            className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
+                          >
+                            {subs.length === 0 ? (
+                              <option value="">General</option>
+                            ) : (
+                              subs.map((sub) => (
+                                <option key={sub.id} value={sub.id}>
+                                  {sub.name}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label
                             htmlFor={`inline-date-${source.id}`}
                             className="mb-1 block text-xs font-semibold text-[#475569]"
                           >
@@ -338,11 +636,11 @@ export function SourcesEntriesView({
                             required
                             value={entryDate}
                             onChange={(e) => setEntryDate(e.target.value)}
-                            className="font-numeric w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
+                            className="font-numeric w-full rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-2 text-sm text-[#0F172A]"
                           />
                         </div>
 
-                        <div className="sm:col-span-3">
+                        <div className="sm:col-span-2">
                           <label
                             htmlFor={`inline-amount-${source.id}`}
                             className="mb-1 block text-xs font-semibold text-[#475569]"
@@ -362,7 +660,7 @@ export function SourcesEntriesView({
                           />
                         </div>
 
-                        <div className="sm:col-span-4">
+                        <div className="sm:col-span-3">
                           <label
                             htmlFor={`inline-note-${source.id}`}
                             className="mb-1 block text-xs font-semibold text-[#475569]"
@@ -410,10 +708,11 @@ export function SourcesEntriesView({
                       </p>
                     ) : (
                       <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white/90">
-                        <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+                        <table className="w-full min-w-[620px] border-collapse text-left text-sm">
                           <thead>
                             <tr className="border-b border-[#E2E8F0] text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                               <th className="px-4 py-2.5">Date</th>
+                              <th className="px-4 py-2.5">Sub Category</th>
                               <th className="px-4 py-2.5">Note</th>
                               <th className="px-4 py-2.5 text-right">Amount</th>
                               <th className="px-4 py-2.5 text-right">Actions</th>
@@ -424,6 +723,11 @@ export function SourcesEntriesView({
                               <tr key={entry.id} className="hover:bg-[#F8FAFC]">
                                 <td className="font-numeric whitespace-nowrap px-4 py-2.5 text-xs font-medium text-[#475569]">
                                   {formatDisplayDate(entry.date)}
+                                </td>
+                                <td className="px-4 py-2.5">
+                                  <span className="inline-flex rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-xs font-medium text-[#334155]">
+                                    {entry.subCategoryName ?? 'General'}
+                                  </span>
                                 </td>
                                 <td className="px-4 py-2.5 text-[#0F172A]">{entry.note}</td>
                                 <td
@@ -475,8 +779,8 @@ export function SourcesEntriesView({
       <ModalDialog
         isOpen={sourceModalOpen}
         onClose={() => setSourceModalOpen(false)}
-        title={editingSource ? 'Edit Source' : 'Create Financial Source'}
-        subtitle="Sources aggregate individual income or expense entries cleanly."
+        title={editingSource ? 'Edit Source Category' : 'Create Financial Source Category'}
+        subtitle="Source categories group sub-categories and individual income or expense entries."
       >
         <form onSubmit={handleSourceSubmit} className="space-y-4">
           <div>

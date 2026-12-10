@@ -8,6 +8,7 @@ import com.hisab.domain.ExpenseEntry;
 import com.hisab.domain.IncomeEntry;
 import com.hisab.domain.Source;
 import com.hisab.domain.SourceKind;
+import com.hisab.domain.SubCategory;
 import com.hisab.domain.Transaction;
 import com.hisab.domain.TransactionType;
 import jakarta.annotation.PostConstruct;
@@ -30,9 +31,9 @@ import org.springframework.stereotype.Repository;
 /**
  * Thread-safe in-memory {@link LedgerRepository} backed by atomic Jackson JSON file snapshots.
  * <p>
- * Stores the true {@code Source -> List<Transaction>} OOP composition in memory and
- * reconstructs {@link Source}, {@link IncomeEntry}, and {@link ExpenseEntry} through
- * validated domain constructors on startup.
+ * Stores the true {@code Source -> List<SubCategory>} and {@code Source -> List<Transaction>}
+ * OOP composition in memory and reconstructs validated domain objects on startup,
+ * seamlessly migrating legacy JSON snapshots lacking sub-category metadata.
  */
 @Repository
 public class JsonLedgerRepository implements LedgerRepository {
@@ -63,7 +64,7 @@ public class JsonLedgerRepository implements LedgerRepository {
         try {
             List<Source> result = new ArrayList<>(sourcesById.size());
             for (Source source : sourcesById.values()) {
-                result.add(copySourceWithTransactions(source));
+                result.add(copySourceGraph(source));
             }
             return result;
         } finally {
@@ -79,7 +80,7 @@ public class JsonLedgerRepository implements LedgerRepository {
         lock.readLock().lock();
         try {
             Source source = sourcesById.get(id.trim());
-            return source == null ? Optional.empty() : Optional.of(copySourceWithTransactions(source));
+            return source == null ? Optional.empty() : Optional.of(copySourceGraph(source));
         } finally {
             lock.readLock().unlock();
         }
@@ -107,16 +108,28 @@ public class JsonLedgerRepository implements LedgerRepository {
                         source.getName(),
                         source.getKind(),
                         source.getDescription());
+                List<SubCategory> subSource = source.getSubCategories().isEmpty()
+                        ? existing.getSubCategories()
+                        : source.getSubCategories();
+                for (SubCategory sub : subSource) {
+                    stored.addSubCategory(copySubCategory(sub));
+                }
+                if (stored.getSubCategories().isEmpty()) {
+                    stored.ensureDefaultSubCategory();
+                }
                 for (Transaction tx : existing.getTransactions()) {
                     stored.addTransaction(copyTransaction(tx));
                 }
             } else {
-                stored = copySourceWithTransactions(source);
+                stored = copySourceGraph(source);
+                if (stored.getSubCategories().isEmpty()) {
+                    stored.ensureDefaultSubCategory();
+                }
             }
 
             sourcesById.put(stored.getId(), stored);
             persistLocked();
-            return copySourceWithTransactions(stored);
+            return copySourceGraph(stored);
         } finally {
             lock.writeLock().unlock();
         }
@@ -124,6 +137,11 @@ public class JsonLedgerRepository implements LedgerRepository {
 
     @Override
     public void deleteSource(String id) {
+        deleteSource(id, false);
+    }
+
+    @Override
+    public void deleteSource(String id, boolean cascade) {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Source ID is required");
         }
@@ -134,12 +152,97 @@ public class JsonLedgerRepository implements LedgerRepository {
             if (existing == null) {
                 throw new NoSuchElementException("Source not found: " + trimmedId);
             }
-            if (!existing.getTransactions().isEmpty()) {
+            if (!cascade && !existing.getTransactions().isEmpty()) {
                 throw new IllegalStateException(
                         "Cannot delete source '" + existing.getName()
                                 + "' while it still contains " + existing.getEntryCount() + " transaction(s)");
             }
             sourcesById.remove(trimmedId);
+            persistLocked();
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    @Override
+    public SubCategory saveSubCategory(String sourceId, SubCategory subCategory) {
+        if (sourceId == null || sourceId.isBlank()) {
+            throw new IllegalArgumentException("Source ID is required");
+        }
+        if (subCategory == null) {
+            throw new IllegalArgumentException("SubCategory must not be null");
+        }
+        String trimmedSourceId = sourceId.trim();
+        lock.writeLock().lock();
+        try {
+            Source targetSource = sourcesById.get(trimmedSourceId);
+            if (targetSource == null) {
+                throw new NoSuchElementException("Source not found: " + trimmedSourceId);
+            }
+            if (!trimmedSourceId.equals(subCategory.getSourceId())) {
+                throw new IllegalArgumentException(
+                        "SubCategory sourceId '" + subCategory.getSourceId()
+                                + "' does not match Source id '" + trimmedSourceId + "'");
+            }
+
+            Optional<SubCategory> existing = targetSource.findSubCategoryById(subCategory.getId());
+            SubCategory stored;
+            if (existing.isPresent()) {
+                stored = targetSource.updateSubCategory(
+                        subCategory.getId(),
+                        subCategory.getName(),
+                        subCategory.getDescription());
+            } else {
+                stored = copySubCategory(subCategory);
+                targetSource.addSubCategory(stored);
+            }
+            persistLocked();
+            return copySubCategory(stored);
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    @Override
+    public void deleteSubCategory(String sourceId, String subCategoryId) {
+        if (sourceId == null || sourceId.isBlank()) {
+            throw new IllegalArgumentException("Source ID is required");
+        }
+        if (subCategoryId == null || subCategoryId.isBlank()) {
+            throw new IllegalArgumentException("SubCategory ID is required");
+        }
+        String trimmedSourceId = sourceId.trim();
+        String trimmedSubId = subCategoryId.trim();
+        lock.writeLock().lock();
+        try {
+            Source targetSource = sourcesById.get(trimmedSourceId);
+            if (targetSource == null) {
+                throw new NoSuchElementException("Source not found: " + trimmedSourceId);
+            }
+            SubCategory targetSub = targetSource.findSubCategoryById(trimmedSubId)
+                    .orElseThrow(() -> new NoSuchElementException("SubCategory not found: " + trimmedSubId));
+
+            boolean hasAttachedEntries = targetSource.getTransactions().stream()
+                    .anyMatch(tx -> trimmedSubId.equals(tx.getSubCategoryId()));
+
+            if (hasAttachedEntries) {
+                if (SubCategory.DEFAULT_NAME.equalsIgnoreCase(targetSub.getName())
+                        && targetSource.getSubCategories().size() <= 1) {
+                    throw new IllegalStateException(
+                            "Cannot delete default 'General' sub-category while transactions reference it");
+                }
+                if (SubCategory.DEFAULT_NAME.equalsIgnoreCase(targetSub.getName())) {
+                    throw new IllegalStateException(
+                            "Cannot delete 'General' sub-category while transactions still reference it");
+                }
+                SubCategory fallback = targetSource.ensureDefaultSubCategory();
+                targetSource.reassignTransactionsSubCategory(trimmedSubId, fallback);
+            }
+
+            targetSource.removeSubCategory(trimmedSubId);
+            if (targetSource.getSubCategories().isEmpty()) {
+                targetSource.ensureDefaultSubCategory();
+            }
             persistLocked();
         } finally {
             lock.writeLock().unlock();
@@ -250,6 +353,12 @@ public class JsonLedgerRepository implements LedgerRepository {
                             throw new IllegalStateException("Duplicate source name: " + copy.getName());
                         }
                     }
+                    for (SubCategory sub : src.getSubCategories()) {
+                        copy.addSubCategory(copySubCategory(sub));
+                    }
+                    if (copy.getSubCategories().isEmpty()) {
+                        copy.ensureDefaultSubCategory();
+                    }
                     nextMap.put(copy.getId(), copy);
                 }
             }
@@ -322,6 +431,18 @@ public class JsonLedgerRepository implements LedgerRepository {
                             record.getName(),
                             record.getKind(),
                             record.getDescription());
+                    if (record.getSubCategories() != null) {
+                        for (SubCategoryRecord subRec : record.getSubCategories()) {
+                            source.addSubCategory(new SubCategory(
+                                    subRec.getId(),
+                                    subRec.getName(),
+                                    source.getId(),
+                                    subRec.getDescription()));
+                        }
+                    }
+                    if (source.getSubCategories().isEmpty()) {
+                        source.ensureDefaultSubCategory();
+                    }
                     loaded.put(source.getId(), source);
                 }
             }
@@ -386,11 +507,16 @@ public class JsonLedgerRepository implements LedgerRepository {
         List<SourceRecord> sourceRecords = new ArrayList<>();
         List<TransactionRecord> transactionRecords = new ArrayList<>();
         for (Source source : sourcesById.values()) {
+            List<SubCategoryRecord> subRecords = new ArrayList<>();
+            for (SubCategory sub : source.getSubCategories()) {
+                subRecords.add(new SubCategoryRecord(sub.getId(), sub.getName(), sub.getDescription()));
+            }
             sourceRecords.add(new SourceRecord(
                     source.getId(),
                     source.getName(),
                     source.getKind(),
-                    source.getDescription()));
+                    source.getDescription(),
+                    subRecords));
             for (Transaction tx : source.getTransactions()) {
                 transactionRecords.add(new TransactionRecord(
                         tx.getId(),
@@ -398,30 +524,67 @@ public class JsonLedgerRepository implements LedgerRepository {
                         tx.getDate(),
                         tx.getNote(),
                         tx.getSourceId(),
+                        tx.getSubCategoryId(),
+                        tx.getSubCategoryName(),
                         tx.getType()));
             }
         }
         return new LedgerSnapshot(sourceRecords, transactionRecords);
     }
 
-    private static Source copySourceWithTransactions(Source source) {
+    private static Source copySourceGraph(Source source) {
         Source copy = new Source(source.getId(), source.getName(), source.getKind(), source.getDescription());
+        for (SubCategory sub : source.getSubCategories()) {
+            copy.addSubCategory(copySubCategory(sub));
+        }
         for (Transaction tx : source.getTransactions()) {
             copy.addTransaction(copyTransaction(tx));
         }
         return copy;
     }
 
+    private static SubCategory copySubCategory(SubCategory sub) {
+        return new SubCategory(sub.getId(), sub.getName(), sub.getSourceId(), sub.getDescription());
+    }
+
     private static Transaction copyTransaction(Transaction tx) {
         if (tx instanceof IncomeEntry) {
-            return new IncomeEntry(tx.getId(), tx.getAmount(), tx.getDate(), tx.getNote(), tx.getSourceId());
+            return new IncomeEntry(
+                    tx.getId(),
+                    tx.getAmount(),
+                    tx.getDate(),
+                    tx.getNote(),
+                    tx.getSourceId(),
+                    tx.getSubCategoryId(),
+                    tx.getSubCategoryName());
         }
         if (tx instanceof ExpenseEntry) {
-            return new ExpenseEntry(tx.getId(), tx.getAmount(), tx.getDate(), tx.getNote(), tx.getSourceId());
+            return new ExpenseEntry(
+                    tx.getId(),
+                    tx.getAmount(),
+                    tx.getDate(),
+                    tx.getNote(),
+                    tx.getSourceId(),
+                    tx.getSubCategoryId(),
+                    tx.getSubCategoryName());
         }
         return tx.getType() == TransactionType.INCOME
-                ? new IncomeEntry(tx.getId(), tx.getAmount(), tx.getDate(), tx.getNote(), tx.getSourceId())
-                : new ExpenseEntry(tx.getId(), tx.getAmount(), tx.getDate(), tx.getNote(), tx.getSourceId());
+                ? new IncomeEntry(
+                        tx.getId(),
+                        tx.getAmount(),
+                        tx.getDate(),
+                        tx.getNote(),
+                        tx.getSourceId(),
+                        tx.getSubCategoryId(),
+                        tx.getSubCategoryName())
+                : new ExpenseEntry(
+                        tx.getId(),
+                        tx.getAmount(),
+                        tx.getDate(),
+                        tx.getNote(),
+                        tx.getSourceId(),
+                        tx.getSubCategoryId(),
+                        tx.getSubCategoryName());
     }
 
     private static Transaction instantiateTransaction(TransactionRecord record) {
@@ -434,18 +597,19 @@ public class JsonLedgerRepository implements LedgerRepository {
                         record.getAmount(),
                         record.getDate(),
                         record.getNote(),
-                        record.getSourceId())
+                        record.getSourceId(),
+                        record.getSubCategoryId(),
+                        record.getSubCategoryName())
                 : new ExpenseEntry(
                         record.getId(),
                         record.getAmount(),
                         record.getDate(),
                         record.getNote(),
-                        record.getSourceId());
+                        record.getSourceId(),
+                        record.getSubCategoryId(),
+                        record.getSubCategoryName());
     }
 
-    /**
-     * Internal Jackson snapshot container for JSON serialization.
-     */
     private static class LedgerSnapshot {
         private List<SourceRecord> sources;
         private List<TransactionRecord> transactions;
@@ -480,15 +644,22 @@ public class JsonLedgerRepository implements LedgerRepository {
         private String name;
         private SourceKind kind;
         private String description;
+        private List<SubCategoryRecord> subCategories;
 
         public SourceRecord() {
         }
 
-        public SourceRecord(String id, String name, SourceKind kind, String description) {
+        public SourceRecord(
+                String id,
+                String name,
+                SourceKind kind,
+                String description,
+                List<SubCategoryRecord> subCategories) {
             this.id = id;
             this.name = name;
             this.kind = kind;
             this.description = description;
+            this.subCategories = subCategories;
         }
 
         public String getId() {
@@ -522,6 +693,53 @@ public class JsonLedgerRepository implements LedgerRepository {
         public void setDescription(String description) {
             this.description = description;
         }
+
+        public List<SubCategoryRecord> getSubCategories() {
+            return subCategories;
+        }
+
+        public void setSubCategories(List<SubCategoryRecord> subCategories) {
+            this.subCategories = subCategories;
+        }
+    }
+
+    private static class SubCategoryRecord {
+        private String id;
+        private String name;
+        private String description;
+
+        public SubCategoryRecord() {
+        }
+
+        public SubCategoryRecord(String id, String name, String description) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+        }
+
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public String getDescription() {
+            return description;
+        }
+
+        public void setDescription(String description) {
+            this.description = description;
+        }
     }
 
     private static class TransactionRecord {
@@ -530,6 +748,8 @@ public class JsonLedgerRepository implements LedgerRepository {
         private LocalDate date;
         private String note;
         private String sourceId;
+        private String subCategoryId;
+        private String subCategoryName;
         private TransactionType type;
 
         public TransactionRecord() {
@@ -541,12 +761,16 @@ public class JsonLedgerRepository implements LedgerRepository {
                 LocalDate date,
                 String note,
                 String sourceId,
+                String subCategoryId,
+                String subCategoryName,
                 TransactionType type) {
             this.id = id;
             this.amount = amount;
             this.date = date;
             this.note = note;
             this.sourceId = sourceId;
+            this.subCategoryId = subCategoryId;
+            this.subCategoryName = subCategoryName;
             this.type = type;
         }
 
@@ -588,6 +812,22 @@ public class JsonLedgerRepository implements LedgerRepository {
 
         public void setSourceId(String sourceId) {
             this.sourceId = sourceId;
+        }
+
+        public String getSubCategoryId() {
+            return subCategoryId;
+        }
+
+        public void setSubCategoryId(String subCategoryId) {
+            this.subCategoryId = subCategoryId;
+        }
+
+        public String getSubCategoryName() {
+            return subCategoryName;
+        }
+
+        public void setSubCategoryName(String subCategoryName) {
+            this.subCategoryName = subCategoryName;
         }
 
         public TransactionType getType() {

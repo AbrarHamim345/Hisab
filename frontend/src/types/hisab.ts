@@ -7,10 +7,26 @@ export type WorkspaceTab = 'dashboard' | 'sources' | 'reports'
 export type ReportSubTab = 'overall' | 'sources' | 'entries'
 export type ConnectionMode = 'api-live' | 'demo-local'
 
+export interface SubCategory {
+  id: string
+  name: string
+  sourceId: string
+  description: string
+  entryCount?: number
+  totalAmount?: number
+}
+
+export interface SubCategoryInput {
+  name: string
+  description: string
+}
+
 export interface Transaction {
   id: string
   sourceId: string
   sourceName?: string
+  subCategoryId?: string
+  subCategoryName?: string
   type: TransactionType
   amount: number
   date: string
@@ -24,8 +40,10 @@ export interface Source {
   name: string
   kind: SourceKind
   description: string
+  subCategories?: SubCategory[]
   transactions?: Transaction[]
   totalAmount?: number
+  entryCount?: number
   transactionCount?: number
 }
 
@@ -37,6 +55,7 @@ export interface SourceInput {
 
 export interface TransactionInput {
   sourceId: string
+  subCategoryId?: string
   type: TransactionType
   amount: number
   date: string
@@ -70,6 +89,15 @@ export interface OverallReport {
   buckets: MonthBucket[]
 }
 
+export interface SubCategoryBreakdown {
+  subCategoryId: string
+  subCategoryName: string
+  description: string
+  entryCount: number
+  totalAmount: number
+  sharePercent: number
+}
+
 export interface SourceReportItem {
   sourceId: string
   sourceName: string
@@ -78,6 +106,7 @@ export interface SourceReportItem {
   totalAmount: number
   sharePercent: number
   entryCount: number
+  subCategories?: SubCategoryBreakdown[]
 }
 
 export interface SourceReport {
