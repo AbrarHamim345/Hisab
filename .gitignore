@@ -1,0 +1,25 @@
+# Compiled & build outputs
+backend/target/
+backend/data/
+frontend/dist/
+frontend/node_modules/
+*.tsbuildinfo
+
+# Local environment secrets (keep .env.example committed)
+.env
+.env.*
+!.env.example
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+.temp_ag_kit/
+.ag-kit-backups/
+
+# OS & IDE metadata
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+!.vscode/extensions.json

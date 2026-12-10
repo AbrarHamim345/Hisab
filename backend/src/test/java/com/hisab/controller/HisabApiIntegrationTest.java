@@ -1,0 +1,225 @@
+package com.hisab.controller;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hisab.service.LedgerService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestPropertySource(properties = {
+        "hisab.storage.file=none",
+        "hisab.storage.seed-on-empty=true"
+})
+class HisabApiIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private LedgerService ledgerService;
+
+    @BeforeEach
+    void resetSeedData() {
+        ledgerService.resetDemoData();
+    }
+
+    @Test
+    void healthEndpointReturnsUp() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status", is("UP")))
+                .andExpect(jsonPath("$.service", is("hisab-backend")));
+    }
+
+    @Test
+    void sourcesCrudAndValidationErrorsWork() throws Exception {
+        mockMvc.perform(get("/api/sources"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(5)));
+
+        String createPayload = """
+                {
+                  "name": "Investments",
+                  "kind": "INCOME",
+                  "description": "Dividends and savings profit"
+                }
+                """;
+        MvcResult createdResult = mockMvc.perform(post("/api/sources")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name", is("Investments")))
+                .andExpect(jsonPath("$.kind", is("INCOME")))
+                .andReturn();
+
+        JsonNode createdJson = objectMapper.readTree(createdResult.getResponse().getContentAsString());
+        String newSourceId = createdJson.get("id").asText();
+
+        String updatePayload = """
+                {
+                  "name": "Investments & Profit",
+                  "kind": "INCOME",
+                  "description": "Updated description"
+                }
+                """;
+        mockMvc.perform(put("/api/sources/" + newSourceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updatePayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name", is("Investments & Profit")));
+
+        mockMvc.perform(delete("/api/sources/" + newSourceId))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(delete("/api/sources/does-not-exist"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)));
+
+        mockMvc.perform(post("/api/sources")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"\",\"kind\":\"INCOME\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)));
+    }
+
+    @Test
+    void transactionsCrudFilteringAndValidationWork() throws Exception {
+        mockMvc.perform(get("/api/transactions")
+                        .param("sourceId", "src-inc-salary")
+                        .param("type", "INCOME")
+                        .param("from", "2026-12-01")
+                        .param("to", "2026-12-31")
+                        .param("search", "December"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id", is("tx-202612-01")));
+
+        String createTx = """
+                {
+                  "amount": 2500.50,
+                  "date": "2026-12-28",
+                  "note": "=SUM(A1) Reimbursement",
+                  "sourceId": "src-inc-freelance",
+                  "type": "INCOME"
+                }
+                """;
+        MvcResult txResult = mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createTx))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.impactAmount", is(2500.5)))
+                .andReturn();
+
+        String txId = objectMapper.readTree(txResult.getResponse().getContentAsString())
+                .get("id").asText();
+
+        String updateTx = """
+                {
+                  "amount": 3000.00,
+                  "date": "2026-12-28",
+                  "note": "Updated note",
+                  "sourceId": "src-inc-freelance",
+                  "type": "INCOME"
+                }
+                """;
+        mockMvc.perform(put("/api/transactions/" + txId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateTx))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.amount", is(3000.0)));
+
+        mockMvc.perform(delete("/api/transactions/" + txId))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(put("/api/transactions/missing-id")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateTx))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)));
+
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": -50,
+                                  "date": "2026-12-28",
+                                  "note": "Invalid",
+                                  "sourceId": "src-inc-freelance",
+                                  "type": "INCOME"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)));
+
+        mockMvc.perform(get("/api/transactions")
+                        .param("from", "2026-12-31")
+                        .param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void reportsAndCsvExportEndpointsWorkEndToEnd() throws Exception {
+        mockMvc.perform(get("/api/reports/summary")
+                        .param("period", "HALF_YEARLY")
+                        .param("anchor", "2026-12")
+                        .param("includeRollover", "true")
+                        .param("halfYearMode", "CALENDAR_HALF"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closingBalance", is(46000.0)))
+                .andExpect(jsonPath("$.status", is("SURPLUS")))
+                .andExpect(jsonPath("$.periodBuckets", hasSize(6)));
+
+        mockMvc.perform(get("/api/reports/sources")
+                        .param("period", "MONTHLY")
+                        .param("anchor", "2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.incomeSources", hasSize(2)))
+                .andExpect(jsonPath("$.expenseSources", hasSize(3)));
+
+        mockMvc.perform(get("/api/reports/entries")
+                        .param("period", "MONTHLY")
+                        .param("anchor", "2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCount", is(5)))
+                .andExpect(jsonPath("$.netAmount", is(22000.0)));
+
+        mockMvc.perform(get("/api/reports/entries/csv")
+                        .param("period", "MONTHLY")
+                        .param("anchor", "2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", containsString("text/csv")))
+                .andExpect(header().string("Content-Disposition",
+                        containsString("hisab-entries-monthly-2026-12.csv")))
+                .andExpect(content().string(containsString("Date,Type,Category,Source,Note,Amount (BDT),Impact (BDT),Transaction ID")))
+                .andExpect(content().string(containsString("tx-202612-01")));
+
+        mockMvc.perform(get("/api/reports/summary")
+                        .param("anchor", "invalid-month"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)));
+    }
+}
