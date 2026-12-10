@@ -292,4 +292,65 @@ class HisabApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].subCategoryName", is("General")));
     }
+
+    @Test
+    void editAndDeleteEntryRecalculatesRolloverAndClearEmptiesLedger() throws Exception {
+        // Before edit: Dec 2026 opening carry-forward is 24,000 and closing is 46,000
+        mockMvc.perform(get("/api/reports/summary")
+                        .param("period", "MONTHLY")
+                        .param("anchor", "2026-12")
+                        .param("includeRollover", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openingCarryForward", is(24000.0)))
+                .andExpect(jsonPath("$.closingBalance", is(46000.0)));
+
+        // Update tx-202611-02 (Nov freelance income 20,000 -> 25,000) and switch sub-category
+        mockMvc.perform(put("/api/transactions/tx-202611-02")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 25000.00,
+                                  "date": "2026-11-17",
+                                  "note": "Updated sprint payout",
+                                  "sourceId": "src-inc-freelance",
+                                  "subCategoryId": "sub-fre-tuition",
+                                  "type": "INCOME"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.amount", is(25000.0)))
+                .andExpect(jsonPath("$.subCategoryName", is("Home Tuition")));
+
+        // Dec 2026 opening & closing balances immediately increase by +5,000
+        mockMvc.perform(get("/api/reports/summary")
+                        .param("period", "MONTHLY")
+                        .param("anchor", "2026-12")
+                        .param("includeRollover", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openingCarryForward", is(29000.0)))
+                .andExpect(jsonPath("$.closingBalance", is(51000.0)));
+
+        // Delete tx-202612-02 (Dec freelance 15,000) -> Dec closing becomes 36,000
+        mockMvc.perform(delete("/api/transactions/tx-202612-02"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/reports/summary")
+                        .param("period", "MONTHLY")
+                        .param("anchor", "2026-12")
+                        .param("includeRollover", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closingBalance", is(36000.0)));
+
+        // Clear all data endpoint empties everything
+        mockMvc.perform(post("/api/demo/clear").param("anchor", "2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closingBalance", is(0.0)));
+
+        mockMvc.perform(get("/api/sources"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(get("/api/transactions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
 }

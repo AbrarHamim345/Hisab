@@ -312,3 +312,7 @@ export async function fetchEntryReportApi(
 export async function resetDemoApi(): Promise<void> {
   await requestJson<void>('/api/demo/reset?anchor=2026-12', { method: 'POST' })
 }
+
+export async function clearAllApi(): Promise<void> {
+  await requestJson<void>('/api/demo/clear', { method: 'POST' })
+}

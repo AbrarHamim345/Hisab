@@ -751,7 +751,13 @@ export function SourcesEntriesView({
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        void onDeleteTransaction(entry.id)
+                                        if (
+                                          window.confirm(
+                                            `Delete entry "${entry.note}" (${formatBdt(entry.amount)})?`,
+                                          )
+                                        ) {
+                                          void onDeleteTransaction(entry.id)
+                                        }
                                       }}
                                       disabled={isMutating}
                                       aria-label={`Delete ${entry.note}`}

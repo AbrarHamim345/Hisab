@@ -6,9 +6,11 @@ import {
   ListBullets,
   MagnifyingGlass,
   Minus,
+  PencilSimple,
   Plus,
   SquaresFour,
   Table,
+  Trash,
 } from '@phosphor-icons/react'
 import {
   Bar,
@@ -46,6 +48,9 @@ interface ReportsCenterViewProps {
   transactions: Transaction[]
   initialYear: number
   initialMonth: number
+  isMutating: boolean
+  onEditTransaction: (tx: Transaction) => void
+  onDeleteTransaction: (id: string) => Promise<boolean>
 }
 
 const REPORT_TABS: Array<{ id: ReportSubTab; label: string; icon: typeof SquaresFour }> = [
@@ -60,6 +65,9 @@ export function ReportsCenterView({
   transactions,
   initialYear,
   initialMonth,
+  isMutating,
+  onEditTransaction,
+  onDeleteTransaction,
 }: ReportsCenterViewProps) {
   const [periodType, setPeriodType] = useState<PeriodType>('HALF_YEARLY')
   const [year, setYear] = useState(initialYear)
@@ -839,7 +847,8 @@ export function ReportsCenterView({
                     <th className="py-2.5 pr-4">Source</th>
                     <th className="py-2.5 pr-4">Sub Category</th>
                     <th className="py-2.5 pr-4">Note</th>
-                    <th className="py-2.5 text-right">Signed Impact</th>
+                    <th className="py-2.5 pr-4 text-right">Signed Impact</th>
+                    <th className="py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]/70">
@@ -871,11 +880,40 @@ export function ReportsCenterView({
                       <td className="py-3 pr-4 text-[#475569]">{entry.note}</td>
                       <td
                         className={cn(
-                          'font-numeric whitespace-nowrap py-3 text-right font-semibold',
+                          'font-numeric whitespace-nowrap py-3 pr-4 text-right font-semibold',
                           entry.type === 'INCOME' ? 'text-[#059669]' : 'text-[#E11D48]',
                         )}
                       >
                         {formatSignedBdt(entry.type === 'INCOME' ? entry.amount : -entry.amount)}
+                      </td>
+                      <td className="whitespace-nowrap py-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEditTransaction(entry)}
+                            aria-label={`Edit entry ${entry.note}`}
+                            className="rounded-lg p-1.5 text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                          >
+                            <PencilSimple size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Delete entry "${entry.note}" (${formatBdt(entry.amount)})?`,
+                                )
+                              ) {
+                                void onDeleteTransaction(entry.id)
+                              }
+                            }}
+                            disabled={isMutating}
+                            aria-label={`Delete entry ${entry.note}`}
+                            className="rounded-lg p-1.5 text-[#475569] transition-colors hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:opacity-50"
+                          >
+                            <Trash size={15} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

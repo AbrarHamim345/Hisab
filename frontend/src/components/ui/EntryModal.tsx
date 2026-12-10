@@ -84,15 +84,17 @@ export function EntryModal({
       setNote(editingTransaction.note)
     } else {
       const initialType: TransactionType = 'EXPENSE'
-      const firstMatch = sources.find((s) => s.kind === initialType)
+      const matchingSources = sources.filter((s) => s.kind === initialType)
+      const firstMatch = matchingSources[0]
       setType(initialType)
       setSourceId(firstMatch?.id ?? '')
       setSubCategoryId(firstMatch?.subCategories?.[0]?.id ?? '')
+      setAddingSource(matchingSources.length === 0)
       setAmount('')
       setDate(defaultDate)
       setNote('')
     }
-  }, [isOpen, editingTransaction, defaultDate])
+  }, [isOpen, editingTransaction, defaultDate, sources])
 
   useEffect(() => {
     if (!filteredSources.some((s) => s.id === sourceId)) {
@@ -202,7 +204,7 @@ export function EntryModal({
                   type="button"
                   onClick={() => {
                     setType(kind)
-                    setAddingSource(false)
+                    setAddingSource(!sources.some((s) => s.kind === kind))
                     setAddingSub(false)
                   }}
                   className={cn(

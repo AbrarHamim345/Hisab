@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ApiUnavailableError,
+  clearAllApi,
   createSourceApi,
   createSubCategoryApi,
   createTransactionApi,
@@ -16,6 +17,7 @@ import {
   updateTransactionApi,
 } from '../lib/api'
 import {
+  clearLocalLedger,
   defaultSubCategoryForSource,
   loadLocalLedger,
   normalizeLedgerSnapshot,
@@ -51,6 +53,7 @@ export interface HisabLedgerState {
   clearError: () => void
   retryApiConnection: () => Promise<void>
   resetDemoData: () => Promise<void>
+  clearAllData: () => Promise<void>
   addSource: (input: SourceInput) => Promise<Source | null>
   editSource: (id: string, input: SourceInput) => Promise<boolean>
   removeSource: (id: string) => Promise<boolean>
@@ -169,6 +172,36 @@ export function useHisabLedger(): HisabLedgerState {
         setNoticeMessage('Java API offline — reset Local Demo Mode dataset.')
       } else {
         setErrorMessage(err instanceof Error ? err.message : 'Unable to reset demo dataset.')
+      }
+    } finally {
+      setIsMutating(false)
+    }
+  }, [connectionMode])
+
+  const clearAllData = useCallback(async () => {
+    setIsMutating(true)
+    setErrorMessage(null)
+    try {
+      if (connectionMode === 'api-live') {
+        await clearAllApi()
+        setSources([])
+        setTransactions([])
+        setNoticeMessage('All sources, sub-categories, and entries cleared.')
+      } else {
+        const empty = clearLocalLedger()
+        setSources(empty.sources)
+        setTransactions(empty.transactions)
+        setNoticeMessage('All local ledger data cleared.')
+      }
+    } catch (err) {
+      if (err instanceof ApiUnavailableError) {
+        const empty = clearLocalLedger()
+        setSources(empty.sources)
+        setTransactions(empty.transactions)
+        setConnectionMode('demo-local')
+        setNoticeMessage('Java API offline — cleared local ledger data.')
+      } else {
+        setErrorMessage(err instanceof Error ? err.message : 'Unable to clear ledger data.')
       }
     } finally {
       setIsMutating(false)
@@ -775,6 +808,7 @@ export function useHisabLedger(): HisabLedgerState {
       clearError: () => setErrorMessage(null),
       retryApiConnection,
       resetDemoData,
+      clearAllData,
       addSource,
       editSource,
       removeSource,
@@ -795,6 +829,7 @@ export function useHisabLedger(): HisabLedgerState {
       noticeMessage,
       retryApiConnection,
       resetDemoData,
+      clearAllData,
       addSource,
       editSource,
       removeSource,

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 public class StorageProperties {
 
     private String file = "data/hisab-ledger.json";
-    private boolean seedOnEmpty = true;
+    private boolean seedOnEmpty = false;
 
     public String getFile() {
         return file;

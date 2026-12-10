@@ -10,14 +10,17 @@ import { useHisabLedger } from './hooks/useHisabLedger'
 import type { Transaction, TransactionInput, WorkspaceTab } from './types/hisab'
 
 export function App() {
+  const now = new Date()
   const ledger = useHisabLedger()
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard')
-  const [selectedYear, setSelectedYear] = useState(2026)
-  const [selectedMonth, setSelectedMonth] = useState(12)
+  const [selectedYear, setSelectedYear] = useState(now.getFullYear())
+  const [selectedMonth, setSelectedMonth] = useState(now.getMonth() + 1)
   const [entryModalOpen, setEntryModalOpen] = useState(false)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
 
-  const defaultDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-20`
+  const defaultDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(
+    Math.min(now.getDate(), 28),
+  ).padStart(2, '0')}`
 
   useEffect(() => {
     if (!ledger.noticeMessage) return
@@ -52,8 +55,8 @@ export function App() {
         onRetryConnection={() => {
           void ledger.retryApiConnection()
         }}
-        onResetDemo={() => {
-          void ledger.resetDemoData()
+        onClearAllData={() => {
+          void ledger.clearAllData()
         }}
         onOpenAddEntry={handleOpenAddModal}
       />
@@ -122,6 +125,7 @@ export function App() {
                 onQuickAdd={ledger.addTransaction}
                 onEditTransaction={handleOpenEditModal}
                 onDeleteTransaction={ledger.removeTransaction}
+                onOpenAddEntry={handleOpenAddModal}
                 onNavigateSources={() => setActiveTab('sources')}
                 onNavigateReports={() => setActiveTab('reports')}
               />
@@ -152,6 +156,9 @@ export function App() {
                 transactions={ledger.transactions}
                 initialYear={selectedYear}
                 initialMonth={selectedMonth}
+                isMutating={ledger.isMutating}
+                onEditTransaction={handleOpenEditModal}
+                onDeleteTransaction={ledger.removeTransaction}
               />
             )}
           </>

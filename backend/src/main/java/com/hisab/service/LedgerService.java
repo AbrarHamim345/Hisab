@@ -223,6 +223,10 @@ public class LedgerService {
         dataSeeder.seedRepository();
     }
 
+    public void clearAllData() {
+        ledgerRepository.replaceAll(List.of(), List.of());
+    }
+
     private Transaction instantiateTransaction(String id, TransactionRequest request) {
         Source owner = ledgerRepository.findSourceById(request.getSourceId())
                 .orElseThrow(() -> new NoSuchElementException("Source not found: " + request.getSourceId()));

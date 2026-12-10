@@ -5,12 +5,15 @@ import com.hisab.domain.ReportPeriod;
 import com.hisab.dto.OverallReportDto;
 import com.hisab.service.LedgerService;
 import com.hisab.service.ReportService;
+import java.time.YearMonth;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Demo ledger reset endpoint restoring curated multi-month BDT seed data.
+ * Optional demo-seed and clear-all endpoints for ledger administration.
  */
 @RestController
 @RequestMapping("/api/demo")
@@ -30,6 +33,26 @@ public class DemoController {
         return reportService.getOverallReport(
                 ReportPeriod.HALF_YEARLY,
                 "2026-12",
+                true,
+                HalfYearMode.CALENDAR_HALF);
+    }
+
+    @PostMapping("/clear")
+    public OverallReportDto clearAllPost(@RequestParam(required = false) String anchor) {
+        return clearLedger(anchor);
+    }
+
+    @DeleteMapping("/clear")
+    public OverallReportDto clearAllDelete(@RequestParam(required = false) String anchor) {
+        return clearLedger(anchor);
+    }
+
+    private OverallReportDto clearLedger(String anchor) {
+        ledgerService.clearAllData();
+        String targetAnchor = (anchor == null || anchor.isBlank()) ? YearMonth.now().toString() : anchor;
+        return reportService.getOverallReport(
+                ReportPeriod.MONTHLY,
+                targetAnchor,
                 true,
                 HalfYearMode.CALENDAR_HALF);
     }

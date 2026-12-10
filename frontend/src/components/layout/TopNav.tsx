@@ -1,9 +1,9 @@
 import {
-  ArrowsClockwise,
   ChartBar,
   ChartPieSlice,
   FolderOpen,
   Plus,
+  Trash,
   Wallet,
 } from '@phosphor-icons/react'
 import type { ConnectionMode, WorkspaceTab } from '../../types/hisab'
@@ -15,7 +15,7 @@ interface TopNavProps {
   connectionMode: ConnectionMode
   isMutating: boolean
   onRetryConnection: () => void
-  onResetDemo: () => void
+  onClearAllData: () => void
   onOpenAddEntry: () => void
 }
 
@@ -35,7 +35,7 @@ export function TopNav({
   connectionMode,
   isMutating,
   onRetryConnection,
-  onResetDemo,
+  onClearAllData,
   onOpenAddEntry,
 }: TopNavProps) {
   const isLive = connectionMode === 'api-live'
@@ -107,14 +107,22 @@ export function TopNav({
 
           <button
             type="button"
-            onClick={onResetDemo}
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Clear all sources, sub-categories, and entries? This cannot be undone.',
+                )
+              ) {
+                onClearAllData()
+              }
+            }}
             disabled={isMutating}
-            title="Reset ledger to curated Jul–Dec 2026 sample data"
-            aria-label="Reset sample ledger data"
-            className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E2E8F0] bg-white/90 px-3 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:opacity-50 active:scale-[0.98]"
+            title="Clear all ledger sources and entries"
+            aria-label="Clear all ledger data"
+            className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E2E8F0] bg-white/90 px-3 text-xs font-semibold text-[#475569] transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] disabled:opacity-50 active:scale-[0.98]"
           >
-            <ArrowsClockwise size={15} weight="bold" aria-hidden="true" />
-            <span className="hidden lg:inline">Reset Demo</span>
+            <Trash size={15} weight="bold" aria-hidden="true" />
+            <span className="hidden lg:inline">Clear All Data</span>
           </button>
 
           <button

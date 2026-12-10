@@ -45,6 +45,7 @@ interface DashboardViewProps {
   onQuickAdd: (input: TransactionInput) => Promise<boolean>
   onEditTransaction: (tx: Transaction) => void
   onDeleteTransaction: (id: string) => Promise<boolean>
+  onOpenAddEntry: () => void
   onNavigateSources: () => void
   onNavigateReports: () => void
 }
@@ -52,14 +53,7 @@ interface DashboardViewProps {
 const EXPENSE_DONUT_COLORS = ['#E11D48', '#F43F5E', '#D97706', '#64748B', '#0F172A']
 const INCOME_DONUT_COLORS = ['#059669', '#10B981', '#34D399', '#0D9488', '#475569']
 
-const QUICK_MONTH_CHIPS = [
-  { year: 2026, month: 7, label: 'Jul' },
-  { year: 2026, month: 8, label: 'Aug' },
-  { year: 2026, month: 9, label: 'Sep' },
-  { year: 2026, month: 10, label: 'Oct' },
-  { year: 2026, month: 11, label: 'Nov' },
-  { year: 2026, month: 12, label: 'Dec' },
-]
+const MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export function DashboardView({
   sources,
@@ -71,6 +65,7 @@ export function DashboardView({
   onQuickAdd,
   onEditTransaction,
   onDeleteTransaction,
+  onOpenAddEntry,
   onNavigateSources,
   onNavigateReports,
 }: DashboardViewProps) {
@@ -84,6 +79,14 @@ export function DashboardView({
   const [quickNote, setQuickNote] = useState('')
   const [quickError, setQuickError] = useState<string | null>(null)
   const [breakdownKind, setBreakdownKind] = useState<'EXPENSE' | 'INCOME'>('EXPENSE')
+
+  const quickMonthChips = useMemo(() => {
+    const startMonth = selectedMonth <= 6 ? 1 : 7
+    return Array.from({ length: 6 }, (_, idx) => {
+      const m = startMonth + idx
+      return { year: selectedYear, month: m, label: MONTH_SHORT_NAMES[m - 1] }
+    })
+  }, [selectedYear, selectedMonth])
 
   const quickSources = useMemo(
     () => sources.filter((source) => source.kind === quickType),
@@ -217,10 +220,10 @@ export function DashboardView({
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
-            aria-label="Quick 2026 month selector"
+            aria-label={`Quick ${selectedYear} month selector`}
             className="inline-flex items-center gap-1 rounded-2xl border border-[#E2E8F0] bg-white/80 p-1 backdrop-blur-sm"
           >
-            {QUICK_MONTH_CHIPS.map((chip) => {
+            {quickMonthChips.map((chip) => {
               const active = selectedYear === chip.year && selectedMonth === chip.month
               return (
                 <button
@@ -527,19 +530,40 @@ export function DashboardView({
               </p>
             )}
 
-            <button
-              type="submit"
-              disabled={isMutating || quickSources.length === 0}
-              className={cn(
-                'inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-50 active:scale-[0.98]',
-                quickType === 'INCOME'
-                  ? 'bg-[#059669] hover:bg-[#047857]'
-                  : 'bg-[#E11D48] hover:bg-[#BE123C]',
-              )}
-            >
-              <Plus size={16} weight="bold" aria-hidden="true" />
-              <span>Record {quickType === 'INCOME' ? 'Income' : 'Expense'}</span>
-            </button>
+            {quickSources.length === 0 ? (
+              <div className="space-y-2 pt-1">
+                <p className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2.5 text-xs text-[#475569]">
+                  No {quickType.toLowerCase()} source categories yet. Create one directly in the entry modal or Sources tab.
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenAddEntry}
+                  className={cn(
+                    'inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors active:scale-[0.98]',
+                    quickType === 'INCOME'
+                      ? 'bg-[#059669] hover:bg-[#047857]'
+                      : 'bg-[#E11D48] hover:bg-[#BE123C]',
+                  )}
+                >
+                  <Plus size={16} weight="bold" aria-hidden="true" />
+                  <span>Create Source &amp; Add Entry</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="submit"
+                disabled={isMutating}
+                className={cn(
+                  'inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-50 active:scale-[0.98]',
+                  quickType === 'INCOME'
+                    ? 'bg-[#059669] hover:bg-[#047857]'
+                    : 'bg-[#E11D48] hover:bg-[#BE123C]',
+                )}
+              >
+                <Plus size={16} weight="bold" aria-hidden="true" />
+                <span>Record {quickType === 'INCOME' ? 'Income' : 'Expense'}</span>
+              </button>
+            )}
           </form>
         </GlassCard>
       </div>
@@ -912,7 +936,13 @@ export function DashboardView({
                         <button
                           type="button"
                           onClick={() => {
-                            void onDeleteTransaction(entry.id)
+                            if (
+                              window.confirm(
+                                `Delete entry "${entry.note}" (${formatBdt(entry.amount)})?`,
+                              )
+                            ) {
+                              void onDeleteTransaction(entry.id)
+                            }
                           }}
                           disabled={isMutating}
                           aria-label={`Delete entry ${entry.note}`}

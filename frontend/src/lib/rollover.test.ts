@@ -3,7 +3,7 @@ import { buildEntriesCsv, sanitizeCsvCell } from './csv'
 import { formatBdt, formatSignedBdt } from './currency'
 import { computeEntryReport, computeOverallReport, computeSourceReport } from './rollover'
 import { SEED_SOURCES, SEED_TRANSACTIONS } from './seed'
-import { normalizeLedgerSnapshot } from './storage'
+import { clearLocalLedger, loadLocalLedger, normalizeLedgerSnapshot } from './storage'
 
 describe('Hisab rollover & reporting engine', () => {
   it('calculates Jul-Dec 2026 surplus and deficit carry-forward accurately', () => {
@@ -162,5 +162,13 @@ describe('Hisab rollover & reporting engine', () => {
     })
     expect(migrated.sources[0]?.subCategories?.[0]?.name).toBe('General')
     expect(migrated.transactions[0]?.subCategoryName).toBe('General')
+
+    const initialEmpty = loadLocalLedger()
+    expect(initialEmpty.sources).toHaveLength(0)
+    expect(initialEmpty.transactions).toHaveLength(0)
+
+    const cleared = clearLocalLedger()
+    expect(cleared.sources).toHaveLength(0)
+    expect(cleared.transactions).toHaveLength(0)
   })
 })
